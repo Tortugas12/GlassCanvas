@@ -140,9 +140,16 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                     null
                 }
                 if (shader != null) {
-                    AgslShaders.updateUniforms(shader, width, height, timeSec, parallaxX, parallaxY, config)
-                    bgPaint.shader = shader
-                    canvas.drawRect(0f, 0f, width, height, bgPaint)
+                    val updated = runCatching {
+                        AgslShaders.updateUniforms(shader, width, height, timeSec, parallaxX, parallaxY, config)
+                    }.isSuccess
+                    if (updated) {
+                        bgPaint.shader = shader
+                        canvas.drawRect(0f, 0f, width, height, bgPaint)
+                    } else {
+                        bgPaint.shader = null
+                        drawGradientFallback(canvas, width, height, config)
+                    }
                 } else {
                     drawGradientFallback(canvas, width, height, config)
                 }

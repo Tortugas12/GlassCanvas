@@ -17,9 +17,9 @@ object AgslShaders {
         uniform float2 iResolution;
         uniform float iTime;
         uniform float2 iParallax;
-        uniform half4 uPrimary;
-        uniform half4 uSecondary;
-        uniform half4 uAccent;
+        layout(color) uniform half4 uPrimary;
+        layout(color) uniform half4 uSecondary;
+        layout(color) uniform half4 uAccent;
 
         half4 main(float2 fragCoord) {
             float2 uv = fragCoord / max(iResolution, float2(1.0));
@@ -42,9 +42,9 @@ object AgslShaders {
         uniform float2 iResolution;
         uniform float iTime;
         uniform float2 iParallax;
-        uniform half4 uPrimary;
-        uniform half4 uSecondary;
-        uniform half4 uAccent;
+        layout(color) uniform half4 uPrimary;
+        layout(color) uniform half4 uSecondary;
+        layout(color) uniform half4 uAccent;
 
         half4 main(float2 fragCoord) {
             float2 uv = fragCoord / max(iResolution, float2(1.0));
@@ -68,9 +68,9 @@ object AgslShaders {
         uniform float2 iResolution;
         uniform float iTime;
         uniform float2 iParallax;
-        uniform half4 uPrimary;
-        uniform half4 uSecondary;
-        uniform half4 uAccent;
+        layout(color) uniform half4 uPrimary;
+        layout(color) uniform half4 uSecondary;
+        layout(color) uniform half4 uAccent;
 
         float hash21(float2 p) {
             p = fract(p * float2(123.34, 456.21));

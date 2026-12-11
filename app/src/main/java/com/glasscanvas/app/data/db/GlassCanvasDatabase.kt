@@ -6,6 +6,7 @@ import androidx.room3.ColumnTypeConverters
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.SnapSettings
@@ -60,6 +61,8 @@ abstract class GlassCanvasDatabase : RoomDatabase() {
                 context.applicationContext,
                 GlassCanvasDatabase::class.java,
                 DB_NAME
-            ).build()
+            )
+                .setDriver(AndroidSQLiteDriver())
+                .build()
     }
 }
