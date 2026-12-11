@@ -29,6 +29,7 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/glasscanvas-release.jks"
             echo "path=$RUNNER_TEMP/glasscanvas-release.jks" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build signed release APK
         if: ${{ steps.decode_keystore.outputs.path != '' }}
         env:
