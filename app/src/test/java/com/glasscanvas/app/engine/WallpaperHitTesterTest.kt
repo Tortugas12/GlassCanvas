@@ -154,4 +154,40 @@ class WallpaperHitTesterTest {
         )
         assertNull(missHidden)
     }
+
+    @Test
+    fun `tapping media or dock card body outside buttons or slots resolves to ModuleBody`() {
+        val media = ModuleInstance(
+            id = "media",
+            type = ModuleType.MEDIA_PLAYER,
+            bounds = ModuleBounds(0.1f, 0.4f, 0.8f, 0.2f),
+            zIndex = 2
+        )
+        val mediaBodyHit = WallpaperHitTester.hitTest(
+            x = 150f,
+            y = 430f,
+            canvasW = 1000f,
+            canvasH = 1000f,
+            modules = listOf(media)
+        )
+        assertTrue(mediaBodyHit is WallpaperTapTarget.ModuleBody)
+        assertEquals("media", mediaBodyHit?.module?.id)
+
+        val dock = ModuleInstance(
+            id = "dock",
+            type = ModuleType.QUICK_DOCK,
+            bounds = ModuleBounds(0.05f, 0.8f, 0.9f, 0.12f),
+            zIndex = 3,
+            config = ModuleConfig(items = listOf(DockItem("d1", "Phone", packageName = "com.example.phone")))
+        )
+        val dockEdgeHit = WallpaperHitTester.hitTest(
+            x = 55f,
+            y = 805f,
+            canvasW = 1000f,
+            canvasH = 1000f,
+            modules = listOf(dock)
+        )
+        assertTrue(dockEdgeHit is WallpaperTapTarget.ModuleBody)
+        assertEquals("dock", dockEdgeHit?.module?.id)
+    }
 }

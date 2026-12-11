@@ -42,18 +42,54 @@
             android:name=".ui.sheets.NotificationsSheetActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
             android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
 
         <activity
             android:name=".ui.sheets.FolderSheetActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
             android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
 
         <activity
             android:name=".ui.sheets.WeatherForecastSheetActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
+            android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
+
+        <activity
+            android:name=".ui.sheets.SystemStatsSheetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
+            android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
+
+        <activity
+            android:name=".ui.sheets.MediaHubSheetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
+            android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
+
+        <activity
+            android:name=".ui.sheets.ClockDetailSheetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
             android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
 
         <service

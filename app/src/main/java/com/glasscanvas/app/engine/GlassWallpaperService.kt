@@ -257,14 +257,9 @@ class GlassWallpaperService : WallpaperService() {
 
         private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody) {
             val module = target.module
-            val sheetClassName = when (module.type) {
-                ModuleType.NOTIFICATIONS -> SHEET_NOTIFICATIONS
-                ModuleType.APP_FOLDER -> SHEET_FOLDER
-                ModuleType.WEATHER -> SHEET_WEATHER
-                else -> return
-            }
             val intent = Intent().apply {
-                setClassName(packageName, sheetClassName)
+                setClassName(packageName, sheetClassNameFor(module.type))
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 putExtra(EXTRA_MODULE_ID, module.id)
                 putExtra(EXTRA_PROFILE, currentProfile.name)
             }
@@ -277,8 +272,24 @@ class GlassWallpaperService : WallpaperService() {
     companion object {
         const val EXTRA_MODULE_ID = "extra_module_id"
         const val EXTRA_PROFILE = "extra_profile"
-        private const val SHEET_NOTIFICATIONS = "com.glasscanvas.app.ui.sheets.NotificationsSheetActivity"
-        private const val SHEET_FOLDER = "com.glasscanvas.app.ui.sheets.FolderSheetActivity"
-        private const val SHEET_WEATHER = "com.glasscanvas.app.ui.sheets.WeatherForecastSheetActivity"
+        const val SHEET_NOTIFICATIONS = "com.glasscanvas.app.ui.sheets.NotificationsSheetActivity"
+        const val SHEET_FOLDER = "com.glasscanvas.app.ui.sheets.FolderSheetActivity"
+        const val SHEET_WEATHER = "com.glasscanvas.app.ui.sheets.WeatherForecastSheetActivity"
+        const val SHEET_SYSTEM_STATS = "com.glasscanvas.app.ui.sheets.SystemStatsSheetActivity"
+        const val SHEET_MEDIA_HUB = "com.glasscanvas.app.ui.sheets.MediaHubSheetActivity"
+        const val SHEET_CLOCK_DETAIL = "com.glasscanvas.app.ui.sheets.ClockDetailSheetActivity"
+
+        fun sheetClassNameFor(type: ModuleType): String = when (type) {
+            ModuleType.NOTIFICATIONS -> SHEET_NOTIFICATIONS
+            ModuleType.WEATHER -> SHEET_WEATHER
+            ModuleType.APP_FOLDER,
+            ModuleType.QUICK_DOCK,
+            ModuleType.WEB_SHORTCUTS -> SHEET_FOLDER
+            ModuleType.SYSTEM_STATS,
+            ModuleType.BATTERY_CARD -> SHEET_SYSTEM_STATS
+            ModuleType.MEDIA_PLAYER -> SHEET_MEDIA_HUB
+            ModuleType.CLOCK,
+            ModuleType.CALENDAR_DATE -> SHEET_CLOCK_DETAIL
+        }
     }
 }

@@ -1,6 +1,10 @@
 package com.glasscanvas.app.ui.sheets
 
 import com.glasscanvas.app.data.telemetry.DailyForecastItem
+import com.glasscanvas.app.data.telemetry.MediaPlaybackSnapshot
+import com.glasscanvas.app.data.telemetry.NetworkKind
+import com.glasscanvas.app.data.telemetry.SystemStatsSnapshot
+import com.glasscanvas.app.data.telemetry.ThermalLevel
 import com.glasscanvas.app.data.telemetry.WeatherCondition
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.ModuleBounds
@@ -9,6 +13,10 @@ import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
+import com.glasscanvas.app.engine.GlassWallpaperService
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -68,6 +76,32 @@ class SheetStateTest {
     }
 
     @Test
+    fun `folder sheet title resolves cleanly for folder dock and web shortcuts`() {
+        val dock = ModuleInstance(
+            id = "dock-1",
+            type = ModuleType.QUICK_DOCK,
+            bounds = ModuleBounds(0f, 0.8f, 1f, 0.1f),
+            config = ModuleConfig(title = "Quick Dock")
+        )
+        val web = ModuleInstance(
+            id = "web-1",
+            type = ModuleType.WEB_SHORTCUTS,
+            bounds = ModuleBounds(0f, 0.5f, 0.5f, 0.2f),
+            config = ModuleConfig(title = "")
+        )
+        val folder = ModuleInstance(
+            id = "folder-1",
+            type = ModuleType.APP_FOLDER,
+            bounds = ModuleBounds(0f, 0.5f, 0.5f, 0.2f),
+            config = ModuleConfig(folderName = "Workspace")
+        )
+        assertEquals("Quick Dock", FolderSheetResolver.resolveTitle(dock))
+        assertEquals("Web Shortcuts", FolderSheetResolver.resolveTitle(web))
+        assertEquals("Workspace", FolderSheetResolver.resolveTitle(folder))
+        assertEquals("Folder", FolderSheetResolver.resolveTitle(null))
+    }
+
+    @Test
     fun `weather forecast formatter renders Celsius and Fahrenheit ranges`() {
         val day = DailyForecastItem(
             dateIso = "2026-12-12",
@@ -78,5 +112,102 @@ class SheetStateTest {
         )
         assertEquals("12°C / 22°C", WeatherForecastFormatter.formatRange(day, useFahrenheit = false))
         assertEquals("12°F / 22°F", WeatherForecastFormatter.formatRange(day, useFahrenheit = true))
+    }
+
+    @Test
+    fun `every ModuleType routes to a card-matched translucent sheet activity`() {
+        val expected = mapOf(
+            ModuleType.NOTIFICATIONS to GlassWallpaperService.SHEET_NOTIFICATIONS,
+            ModuleType.WEATHER to GlassWallpaperService.SHEET_WEATHER,
+            ModuleType.APP_FOLDER to GlassWallpaperService.SHEET_FOLDER,
+            ModuleType.QUICK_DOCK to GlassWallpaperService.SHEET_FOLDER,
+            ModuleType.WEB_SHORTCUTS to GlassWallpaperService.SHEET_FOLDER,
+            ModuleType.SYSTEM_STATS to GlassWallpaperService.SHEET_SYSTEM_STATS,
+            ModuleType.BATTERY_CARD to GlassWallpaperService.SHEET_SYSTEM_STATS,
+            ModuleType.MEDIA_PLAYER to GlassWallpaperService.SHEET_MEDIA_HUB,
+            ModuleType.CLOCK to GlassWallpaperService.SHEET_CLOCK_DETAIL,
+            ModuleType.CALENDAR_DATE to GlassWallpaperService.SHEET_CLOCK_DETAIL
+        )
+        assertEquals(ModuleType.entries.toSet(), expected.keys)
+        for (type in ModuleType.entries) {
+            assertEquals(expected[type], GlassWallpaperService.sheetClassNameFor(type))
+        }
+    }
+
+    @Test
+    fun `system stats sheet mapper formats battery ram storage network and thermal`() {
+        val snapshot = SystemStatsSnapshot(
+            batteryPercent = 82,
+            isCharging = true,
+            batteryWattageW = 24.5f,
+            batteryTempC = 33.4f,
+            ramUsedMb = 6144L,
+            ramTotalMb = 12288L,
+            storageUsedGb = 128.4f,
+            storageTotalGb = 256.0f,
+            networkKind = NetworkKind.WIFI,
+            thermalLevel = ThermalLevel.LIGHT
+        )
+        val state = SystemStatsSheetMapper.map(snapshot)
+        assertEquals("82% • Charging", state.batteryHeadline)
+        assertEquals("24.5 W • 33.4°C", state.batteryDetail)
+        assertEquals(0.82f, state.batteryFraction, 0.001f)
+        assertEquals("6.0 / 12.0 GB (50%)", state.ramValue)
+        assertEquals("128.4 / 256.0 GB (50%)", state.storageValue)
+        assertEquals("Wi-Fi Connected", state.networkLabel)
+        assertEquals("Light", state.thermalLabel)
+
+        val emptyState = SystemStatsSheetMapper.map(SystemStatsSnapshot())
+        assertEquals("0% • Discharging", emptyState.batteryHeadline)
+        assertEquals("Unavailable", emptyState.ramValue)
+        assertEquals("Unavailable", emptyState.storageValue)
+        assertEquals("Offline", emptyState.networkLabel)
+        assertEquals("Nominal", emptyState.thermalLabel)
+    }
+
+    @Test
+    fun `media hub sheet mapper handles active playing paused and idle states`() {
+        val playing = MediaHubSheetMapper.map(
+            MediaPlaybackSnapshot(
+                hasActiveSession = true,
+                packageName = "com.spotify.music",
+                title = "Midnight City",
+                artist = "M83",
+                album = "Hurry Up",
+                isPlaying = true,
+                positionMs = 65_000L,
+                durationMs = 243_000L
+            )
+        )
+        assertEquals("Midnight City", playing.title)
+        assertEquals("M83 • Hurry Up", playing.subtitle)
+        assertEquals("Playing", playing.statusLabel)
+        assertEquals("Pause", playing.playPauseLabel)
+        assertEquals("1:05 / 4:03", playing.durationLabel)
+        assertTrue(playing.canControl)
+        assertTrue(playing.canOpenPlayer)
+
+        val idle = MediaHubSheetMapper.map(MediaPlaybackSnapshot())
+        assertEquals("No Active Media", idle.title)
+        assertEquals("Idle", idle.statusLabel)
+        assertEquals("Play", idle.playPauseLabel)
+        assertNull(idle.durationLabel)
+        assertFalse(idle.canControl)
+        assertFalse(idle.canOpenPlayer)
+    }
+
+    @Test
+    fun `clock detail formatter formats 24h and 12h time full date and timezone`() {
+        val epochMs = Instant.parse("2026-12-11T15:04:05Z").toEpochMilli()
+        val utc = ZoneId.of("UTC")
+
+        val state24 = ClockDetailFormatter.format(epochMs, use24Hour = true, zoneId = utc, locale = Locale.US)
+        assertEquals("15:04:05", state24.timeText)
+        assertEquals("Friday, December 11, 2026", state24.fullDateText)
+        assertTrue(state24.timezoneLabel.contains("UTC"))
+        assertTrue(state24.calendarMeta.contains("Day 345"))
+
+        val state12 = ClockDetailFormatter.format(epochMs, use24Hour = false, zoneId = utc, locale = Locale.US)
+        assertEquals("3:04:05 PM", state12.timeText)
     }
 }

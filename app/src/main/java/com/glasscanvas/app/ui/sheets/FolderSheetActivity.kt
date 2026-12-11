@@ -35,6 +35,7 @@ import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.QuickDockResolver
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.ModuleInstance
+import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.domain.model.ThemeConfig
@@ -55,6 +56,20 @@ object FolderSheetResolver {
             ?: preset.compactModules.firstOrNull { it.id == moduleId }
             ?: preset.expandedModules.firstOrNull { it.id == moduleId }
     }
+
+    fun resolveTitle(module: ModuleInstance?): String {
+        if (module == null) return "Folder"
+        return when (module.type) {
+            ModuleType.QUICK_DOCK -> module.config.title.ifBlank { "Quick Dock" }
+            ModuleType.WEB_SHORTCUTS -> module.config.title.ifBlank { "Web Shortcuts" }
+            ModuleType.APP_FOLDER -> module.config.folderName.ifBlank {
+                module.config.title.ifBlank { "Folder" }
+            }
+            else -> module.config.title.ifBlank {
+                module.config.folderName.ifBlank { "Folder" }
+            }
+        }
+    }
 }
 
 class FolderSheetActivity : ComponentActivity() {
@@ -71,7 +86,7 @@ class FolderSheetActivity : ComponentActivity() {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val theme = activePreset?.theme ?: ThemeConfig()
             val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
-            val title = module?.config?.folderName?.ifBlank { "Folder" } ?: "Folder"
+            val title = FolderSheetResolver.resolveTitle(module)
             val items = module?.config?.items.orEmpty()
 
             TranslucentSheetScaffold(
