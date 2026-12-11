@@ -1,0 +1,234 @@
+package com.glasscanvas.app.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RenderNode
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import androidx.core.net.toUri
+import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.domain.model.BackgroundConfig
+import com.glasscanvas.app.domain.model.BackgroundType
+import com.glasscanvas.app.domain.model.PresetConfig
+import com.glasscanvas.app.domain.model.ScreenProfile
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+data class TouchRippleState(
+    val x: Float,
+    val y: Float,
+    val startTimeSec: Float
+)
+
+data class RenderSceneParams(
+    val preset: PresetConfig,
+    val profile: ScreenProfile,
+    val telemetry: TelemetrySnapshot,
+    val widthPx: Int,
+    val heightPx: Int,
+    val density: Float,
+    var timeSec: Float = 0f,
+    val parallaxX: Float = 0f,
+    val parallaxY: Float = 0f,
+    val isLockScreen: Boolean = false,
+    var nowEpochMs: Long = System.currentTimeMillis(),
+    val ripple: TouchRippleState? = null
+)
+
+class CanvasSceneRenderer(private val context: Context? = null) {
+
+    private val cardRenderer = GlassCardRenderer()
+    private val contentRenderer = ModuleContentRenderer()
+
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+
+    private val backdropNode = RenderNode("GlassCanvasBackdrop")
+    private var cachedProgram: ShaderProgram? = null
+    private var cachedShader: RuntimeShader? = null
+    private var cachedImageUri: String? = null
+    private var cachedImageBitmap: Bitmap? = null
+    private val dstRect = RectF()
+
+    fun render(canvas: Canvas, params: RenderSceneParams) {
+        val w = params.widthPx.coerceAtLeast(1)
+        val h = params.heightPx.coerceAtLeast(1)
+        val bg = params.preset.background
+
+        val activeBackdropNode: RenderNode? = if (canvas.isHardwareAccelerated) {
+            backdropNode.setPosition(0, 0, w, h)
+            val rec = backdropNode.beginRecording(w, h)
+            drawBackground(rec, w.toFloat(), h.toFloat(), bg, params.timeSec, params.parallaxX, params.parallaxY)
+            backdropNode.endRecording()
+            canvas.drawRenderNode(backdropNode)
+            backdropNode
+        } else {
+            drawBackground(canvas, w.toFloat(), h.toFloat(), bg, params.timeSec, params.parallaxX, params.parallaxY)
+            null
+        }
+
+        val modules = WallpaperHitTester.filterVisibleModules(
+            modules = params.preset.modulesFor(params.profile),
+            isLockScreen = params.isLockScreen
+        )
+        for (module in modules) {
+            val rect = module.bounds.toCanvasRect(w.toFloat(), h.toFloat())
+            cardRenderer.drawCard(
+                canvas = canvas,
+                left = rect.x,
+                top = rect.y,
+                right = rect.right,
+                bottom = rect.bottom,
+                density = params.density,
+                theme = params.preset.theme,
+                override = module.styleOverride,
+                backdropNode = activeBackdropNode
+            )
+            contentRenderer.drawContent(
+                canvas = canvas,
+                module = module,
+                rect = rect,
+                density = params.density,
+                theme = params.preset.theme,
+                telemetry = params.telemetry,
+                nowEpochMs = params.nowEpochMs
+            )
+        }
+
+        params.ripple?.let { drawRipple(canvas, it, params.timeSec, params.density, params.preset.theme.accentArgb.toInt()) }
+    }
+
+    private fun drawBackground(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        config: BackgroundConfig,
+        timeSec: Float,
+        parallaxX: Float,
+        parallaxY: Float
+    ) {
+        when (config.type) {
+            BackgroundType.SOLID_COLOR -> {
+                bgPaint.shader = null
+                bgPaint.color = config.primaryColorArgb.toInt()
+                canvas.drawRect(0f, 0f, width, height, bgPaint)
+            }
+            BackgroundType.CUSTOM_IMAGE -> {
+                val bmp = resolveImageBitmap(config.imageUri)
+                if (bmp != null && !bmp.isRecycled) {
+                    drawCenterCropBitmap(canvas, bmp, width, height)
+                } else {
+                    drawGradientFallback(canvas, width, height, config)
+                }
+            }
+            BackgroundType.AURORA_SHADER,
+            BackgroundType.LIQUID_GLASS,
+            BackgroundType.MESH_GRADIENT -> {
+                val program = AgslShaders.programFor(config.type)
+                val shader = if (program != null && canvas.isHardwareAccelerated) {
+                    obtainShader(program)
+                } else {
+                    null
+                }
+                if (shader != null) {
+                    AgslShaders.updateUniforms(shader, width, height, timeSec, parallaxX, parallaxY, config)
+                    bgPaint.shader = shader
+                    canvas.drawRect(0f, 0f, width, height, bgPaint)
+                } else {
+                    drawGradientFallback(canvas, width, height, config)
+                }
+            }
+        }
+
+        val dim = config.dimAlpha.coerceIn(0f, 0.85f)
+        if (dim > 0.005f) {
+            scrimPaint.color = Color.argb((dim * 255f).roundToInt(), 0, 0, 0)
+            canvas.drawRect(0f, 0f, width, height, scrimPaint)
+        }
+    }
+
+    private fun obtainShader(program: ShaderProgram): RuntimeShader? {
+        if (cachedProgram != program || cachedShader == null) {
+            cachedProgram = program
+            cachedShader = AgslShaders.createShader(program)
+        }
+        return cachedShader
+    }
+
+    private fun drawGradientFallback(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        config: BackgroundConfig
+    ) {
+        bgPaint.shader = LinearGradient(
+            0f,
+            0f,
+            width,
+            height,
+            intArrayOf(
+                config.primaryColorArgb.toInt(),
+                config.secondaryColorArgb.toInt(),
+                config.tertiaryColorArgb.toInt()
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width, height, bgPaint)
+    }
+
+    private fun resolveImageBitmap(uriString: String?): Bitmap? {
+        val ctx = context ?: return null
+        if (uriString.isNullOrBlank()) return null
+        if (cachedImageUri == uriString && cachedImageBitmap?.isRecycled == false) {
+            return cachedImageBitmap
+        }
+        cachedImageUri = uriString
+        cachedImageBitmap = runCatching {
+            ctx.contentResolver.openInputStream(uriString.toUri())?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        }.getOrNull()
+        return cachedImageBitmap
+    }
+
+    private fun drawCenterCropBitmap(canvas: Canvas, bitmap: Bitmap, width: Float, height: Float) {
+        val scale = max(width / bitmap.width.coerceAtLeast(1), height / bitmap.height.coerceAtLeast(1))
+        val scaledW = bitmap.width * scale
+        val scaledH = bitmap.height * scale
+        val left = (width - scaledW) / 2f
+        val top = (height - scaledH) / 2f
+        dstRect.set(left, top, left + scaledW, top + scaledH)
+        canvas.drawBitmap(bitmap, null, dstRect, null)
+    }
+
+    private fun drawRipple(
+        canvas: Canvas,
+        ripple: TouchRippleState,
+        timeSec: Float,
+        density: Float,
+        accentArgb: Int
+    ) {
+        val elapsed = (timeSec - ripple.startTimeSec).coerceIn(0f, RIPPLE_DURATION_SEC)
+        if (elapsed >= RIPPLE_DURATION_SEC) return
+        val progress = elapsed / RIPPLE_DURATION_SEC
+        val radius = (18f + progress * 76f) * density
+        val alpha = ((1f - progress) * 165f).roundToInt().coerceIn(0, 255)
+        ripplePaint.strokeWidth = 2.5f * density * (1f - progress * 0.5f)
+        ripplePaint.color = Color.argb(alpha, Color.red(accentArgb), Color.green(accentArgb), Color.blue(accentArgb))
+        canvas.drawCircle(ripple.x, ripple.y, radius, ripplePaint)
+    }
+
+    companion object {
+        const val RIPPLE_DURATION_SEC = 0.45f
+    }
+}

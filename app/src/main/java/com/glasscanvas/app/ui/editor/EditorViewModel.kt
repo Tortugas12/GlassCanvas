@@ -1,0 +1,429 @@
+package com.glasscanvas.app.ui.editor
+
+import com.glasscanvas.app.data.preset.PresetDecodeResult
+import com.glasscanvas.app.data.preset.PresetRepository
+import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.layout.ResizeHandle
+import com.glasscanvas.app.domain.layout.SnapEngine
+import com.glasscanvas.app.domain.model.BackgroundConfig
+import com.glasscanvas.app.domain.model.ModuleBounds
+import com.glasscanvas.app.domain.model.ModuleConfig
+import com.glasscanvas.app.domain.model.ModuleInstance
+import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.PresetConfig
+import com.glasscanvas.app.domain.model.ScreenProfile
+import com.glasscanvas.app.domain.model.ThemeConfig
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class EditorViewModel(
+    private val presetRepository: PresetRepository,
+    private val scope: CoroutineScope,
+    private val idGenerator: () -> String = { "mod-${UUID.randomUUID().toString().take(8)}" }
+) {
+    private val _state = MutableStateFlow(EditorUiState())
+    val state: StateFlow<EditorUiState> = _state.asStateFlow()
+
+    private val undoStack = ArrayDeque<PresetConfig>()
+    private val redoStack = ArrayDeque<PresetConfig>()
+    private var preGesturePreset: PresetConfig? = null
+
+    fun observeSources(telemetryFlow: StateFlow<TelemetrySnapshot>? = null) {
+        scope.launch {
+            presetRepository.ensureSeeded()
+        }
+        scope.launch {
+            presetRepository.presetsFlow.collect { list ->
+                _state.update { it.copy(presets = list) }
+            }
+        }
+        scope.launch {
+            presetRepository.activePresetFlow.collect { active ->
+                if (active != null && active.id != _state.value.preset.id) {
+                    undoStack.clear()
+                    redoStack.clear()
+                    _state.update {
+                        it.copy(
+                            preset = active,
+                            selectedModuleId = null,
+                            canUndo = false,
+                            canRedo = false
+                        )
+                    }
+                } else if (active != null && _state.value.presets.isEmpty()) {
+                    _state.update { it.copy(preset = active) }
+                }
+            }
+        }
+        if (telemetryFlow != null) {
+            scope.launch {
+                telemetryFlow.collect { snap ->
+                    _state.update {
+                        it.copy(
+                            telemetry = snap,
+                            displayProfile = snap.displayProfile
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateCanvasGeometry(widthPx: Float, heightPx: Float, density: Float, safeAreaPx: CanvasRect) {
+        if (widthPx <= 0f || heightPx <= 0f) return
+        _state.update {
+            it.copy(
+                canvasWidthPx = widthPx,
+                canvasHeightPx = heightPx,
+                density = density.coerceAtLeast(1f),
+                safeAreaPx = safeAreaPx
+            )
+        }
+    }
+
+    fun setActiveProfile(profile: ScreenProfile) {
+        _state.update {
+            it.copy(
+                activeProfile = profile,
+                selectedModuleId = null,
+                activeGuides = emptyList()
+            )
+        }
+    }
+
+    fun selectModule(moduleId: String?) {
+        _state.update { it.copy(selectedModuleId = moduleId, activeGuides = emptyList()) }
+    }
+
+    fun setToolPillExpanded(expanded: Boolean) {
+        _state.update { it.copy(isToolPillExpanded = expanded) }
+    }
+
+    fun openPopup(popup: ActivePopup?) {
+        _state.update {
+            it.copy(
+                activePopup = popup,
+                isToolPillExpanded = if (popup != null) false else it.isToolPillExpanded
+            )
+        }
+    }
+
+    fun handleBackPress(): Boolean {
+        val s = _state.value
+        return when {
+            s.activePopup != null -> {
+                openPopup(null)
+                true
+            }
+            s.isToolPillExpanded -> {
+                setToolPillExpanded(false)
+                true
+            }
+            s.selectedModuleId != null -> {
+                selectModule(null)
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun addModule(type: ModuleType) {
+        val current = _state.value
+        val existing = current.activeModules
+        val nextZ = (existing.maxOfOrNull { it.zIndex } ?: -1) + 1
+        val bounds = defaultBoundsFor(type, existing.size)
+        val newModule = ModuleInstance(
+            id = idGenerator(),
+            type = type,
+            bounds = bounds,
+            zIndex = nextZ,
+            config = defaultConfigFor(type)
+        )
+        commitPresetChange(current.preset.withModules(current.activeProfile, existing + newModule))
+        _state.update { it.copy(selectedModuleId = newModule.id, activePopup = null) }
+    }
+
+    fun beginGesture() {
+        preGesturePreset = _state.value.preset
+    }
+
+    fun dragSelected(dxPx: Float, dyPx: Float) {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        if (mod.locked) return
+        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val raw = rect.copy(x = rect.x + dxPx, y = rect.y + dyPx)
+        val siblings = s.activeModules.filter { it.id != mod.id && it.visible }
+            .map { it.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx) }
+        val snap = s.preset.snapSettings
+        val result = SnapEngine.snapDrag(
+            raw = raw,
+            canvasW = s.canvasWidthPx,
+            canvasH = s.canvasHeightPx,
+            safeArea = s.safeAreaPx,
+            siblings = siblings,
+            gridEnabled = snap.gridEnabled,
+            gridStepPx = snap.gridStepDp * s.density,
+            thresholdPx = snap.magneticThresholdDp * s.density,
+            gutterPx = snap.gutterDp * s.density
+        )
+        applyTransientBounds(mod.id, ModuleBounds.fromCanvasRect(result.rect, s.canvasWidthPx, s.canvasHeightPx), result.guides, result.snappedX || result.snappedY)
+    }
+
+    fun resizeSelected(handle: ResizeHandle, dxPx: Float, dyPx: Float) {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        if (mod.locked) return
+        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val siblings = s.activeModules.filter { it.id != mod.id && it.visible }
+            .map { it.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx) }
+        val snap = s.preset.snapSettings
+        val result = SnapEngine.snapResize(
+            original = rect,
+            handle = handle,
+            dx = dxPx,
+            dy = dyPx,
+            canvasW = s.canvasWidthPx,
+            canvasH = s.canvasHeightPx,
+            safeArea = s.safeAreaPx,
+            siblings = siblings,
+            gridEnabled = snap.gridEnabled,
+            gridStepPx = snap.gridStepDp * s.density,
+            thresholdPx = snap.magneticThresholdDp * s.density
+        )
+        applyTransientBounds(mod.id, ModuleBounds.fromCanvasRect(result.rect, s.canvasWidthPx, s.canvasHeightPx), result.guides, result.snappedX || result.snappedY)
+    }
+
+    fun endGesture() {
+        val before = preGesturePreset
+        preGesturePreset = null
+        val after = _state.value.preset
+        if (before != null && before != after) {
+            pushUndo(before)
+            persistAsync(after)
+        }
+        _state.update {
+            it.copy(
+                activeGuides = emptyList(),
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
+        }
+    }
+
+    fun nudgeSelected(dxDp: Float, dyDp: Float) {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        if (mod.locked) return
+        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val nx = (rect.x + dxDp * s.density).coerceIn(0f, (s.canvasWidthPx - rect.width).coerceAtLeast(0f))
+        val ny = (rect.y + dyDp * s.density).coerceIn(0f, (s.canvasHeightPx - rect.height).coerceAtLeast(0f))
+        val updatedBounds = ModuleBounds.fromCanvasRect(rect.copy(x = nx, y = ny), s.canvasWidthPx, s.canvasHeightPx)
+        val updatedModules = s.activeModules.map { if (it.id == mod.id) it.copy(bounds = updatedBounds) else it }
+        commitPresetChange(s.preset.withModules(s.activeProfile, updatedModules))
+    }
+
+    fun mutateSelectedModule(transform: (ModuleInstance) -> ModuleInstance) {
+        val s = _state.value
+        val id = s.selectedModuleId ?: return
+        val updated = s.activeModules.map { if (it.id == id) transform(it) else it }
+        commitPresetChange(s.preset.withModules(s.activeProfile, updated))
+    }
+
+    fun shiftSelectedZOrder(bringForward: Boolean) {
+        val s = _state.value
+        val id = s.selectedModuleId ?: return
+        val sorted = s.activeModules.sortedBy { it.zIndex }.toMutableList()
+        val idx = sorted.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val swapIdx = if (bringForward) idx + 1 else idx - 1
+        if (swapIdx !in sorted.indices) return
+        val item = sorted.removeAt(idx)
+        sorted.add(swapIdx, item)
+        val normalized = sorted.mapIndexed { index, mod -> mod.copy(zIndex = index) }
+        commitPresetChange(s.preset.withModules(s.activeProfile, normalized))
+    }
+
+    fun duplicateSelected() {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        val nextZ = (s.activeModules.maxOfOrNull { it.zIndex } ?: 0) + 1
+        val copy = mod.copy(
+            id = idGenerator(),
+            bounds = mod.bounds.copy(x = mod.bounds.x + 0.03f, y = mod.bounds.y + 0.03f).clamped(),
+            zIndex = nextZ,
+            locked = false
+        )
+        commitPresetChange(s.preset.withModules(s.activeProfile, s.activeModules + copy))
+        _state.update { it.copy(selectedModuleId = copy.id) }
+    }
+
+    fun deleteSelected() {
+        val s = _state.value
+        val id = s.selectedModuleId ?: return
+        val remaining = s.activeModules.filterNot { it.id == id }
+        commitPresetChange(s.preset.withModules(s.activeProfile, remaining))
+        _state.update { it.copy(selectedModuleId = null, activePopup = null) }
+    }
+
+    fun updateTheme(transform: (ThemeConfig) -> ThemeConfig) {
+        val current = _state.value.preset
+        commitPresetChange(current.copy(theme = transform(current.theme)))
+    }
+
+    fun updateBackground(transform: (BackgroundConfig) -> BackgroundConfig) {
+        val current = _state.value.preset
+        commitPresetChange(current.copy(background = transform(current.background)))
+    }
+
+    fun toggleGridSnap() {
+        val current = _state.value.preset
+        val snap = current.snapSettings
+        commitPresetChange(current.copy(snapSettings = snap.copy(gridEnabled = !snap.gridEnabled)))
+    }
+
+    fun setGridStepDp(stepDp: Float) {
+        val current = _state.value.preset
+        commitPresetChange(
+            current.copy(snapSettings = current.snapSettings.copy(gridStepDp = stepDp.coerceIn(4f, 64f)))
+        )
+    }
+
+    fun toggleSafeAreaGuides() {
+        val current = _state.value.preset
+        val snap = current.snapSettings
+        commitPresetChange(current.copy(snapSettings = snap.copy(showSafeAreaGuides = !snap.showSafeAreaGuides)))
+    }
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(_state.value.preset)
+        _state.update {
+            it.copy(
+                preset = prev,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
+        }
+        persistAsync(prev)
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(_state.value.preset)
+        _state.update {
+            it.copy(
+                preset = next,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
+        }
+        persistAsync(next)
+    }
+
+    fun switchPreset(presetId: String) {
+        scope.launch {
+            presetRepository.setActivePreset(presetId)
+            _state.update { it.copy(activePopup = null) }
+        }
+    }
+
+    fun duplicateCurrentPreset() {
+        scope.launch {
+            val copy = presetRepository.duplicatePreset(_state.value.preset.id)
+            if (copy != null) {
+                presetRepository.setActivePreset(copy.id)
+                setStatusBanner("Duplicated as ${copy.name}")
+            }
+        }
+    }
+
+    fun deletePreset(presetId: String) {
+        scope.launch {
+            presetRepository.deletePreset(presetId)
+            setStatusBanner("Preset deleted")
+        }
+    }
+
+    fun importPresetJson(rawJson: String) {
+        scope.launch {
+            when (val res = presetRepository.importJson(rawJson, activate = true)) {
+                is PresetDecodeResult.Success -> setStatusBanner("Imported ${res.preset.name}")
+                is PresetDecodeResult.Failure -> setStatusBanner(res.reason)
+            }
+        }
+    }
+
+    suspend fun exportCurrentPresetJson(): String? = presetRepository.exportJson(_state.value.preset.id)
+
+    fun setStatusBanner(message: String?) {
+        _state.update { it.copy(statusBanner = message) }
+    }
+
+    private fun applyTransientBounds(
+        moduleId: String,
+        bounds: ModuleBounds,
+        guides: List<com.glasscanvas.app.domain.layout.SnapGuide>,
+        snapped: Boolean
+    ) {
+        _state.update { s ->
+            val updated = s.activeModules.map { if (it.id == moduleId) it.copy(bounds = bounds) else it }
+            s.copy(
+                preset = s.preset.withModules(s.activeProfile, updated),
+                activeGuides = guides,
+                snapTick = if (snapped) s.snapTick + 1 else s.snapTick
+            )
+        }
+    }
+
+    private fun commitPresetChange(updated: PresetConfig) {
+        val current = _state.value.preset
+        if (current == updated) return
+        pushUndo(current)
+        _state.update {
+            it.copy(
+                preset = updated,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
+        }
+        persistAsync(updated)
+    }
+
+    private fun pushUndo(snapshot: PresetConfig) {
+        undoStack.addLast(snapshot)
+        while (undoStack.size > MAX_UNDO_STEPS) {
+            undoStack.removeFirst()
+        }
+        redoStack.clear()
+    }
+
+    private fun persistAsync(preset: PresetConfig) {
+        scope.launch { presetRepository.savePreset(preset) }
+    }
+
+    private fun defaultBoundsFor(type: ModuleType, count: Int): ModuleBounds {
+        val yOffset = (0.10f + (count % 5) * 0.14f).coerceAtMost(0.74f)
+        return when (type) {
+            ModuleType.QUICK_DOCK -> ModuleBounds(0.06f, 0.82f, 0.88f, 0.10f)
+            ModuleType.CLOCK, ModuleType.MEDIA_PLAYER, ModuleType.NOTIFICATIONS ->
+                ModuleBounds(0.06f, yOffset, 0.88f, 0.16f)
+            else -> ModuleBounds(0.08f, yOffset, 0.44f, 0.16f)
+        }.clamped()
+    }
+
+    private fun defaultConfigFor(type: ModuleType): ModuleConfig = when (type) {
+        ModuleType.APP_FOLDER -> ModuleConfig(folderName = "Favorites")
+        else -> ModuleConfig()
+    }
+
+    companion object {
+        const val MAX_UNDO_STEPS = 25
+    }
+}

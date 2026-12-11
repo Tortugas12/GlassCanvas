@@ -1,0 +1,86 @@
+package com.glasscanvas.app
+
+import android.app.Application
+import com.glasscanvas.app.data.db.GlassCanvasDatabase
+import com.glasscanvas.app.data.prefs.DeviceDisplayPreferences
+import com.glasscanvas.app.data.preset.PresetRepository
+import com.glasscanvas.app.data.telemetry.DeviceDisplayInspector
+import com.glasscanvas.app.data.telemetry.FaviconFetcher
+import com.glasscanvas.app.data.telemetry.MediaSessionController
+import com.glasscanvas.app.data.telemetry.QuickDockResolver
+import com.glasscanvas.app.data.telemetry.SystemStatsProvider
+import com.glasscanvas.app.data.telemetry.TelemetryHub
+import com.glasscanvas.app.data.telemetry.WeatherRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class GlassCanvasApp : Application() {
+    val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val database: GlassCanvasDatabase by lazy {
+        GlassCanvasDatabase.create(this)
+    }
+
+    val displayPreferences: DeviceDisplayPreferences by lazy {
+        DeviceDisplayPreferences(this)
+    }
+
+    val presetRepository: PresetRepository by lazy {
+        PresetRepository(
+            presetDao = database.presetDao(),
+            preferences = displayPreferences
+        )
+    }
+
+    val displayInspector: DeviceDisplayInspector by lazy {
+        DeviceDisplayInspector(this, displayPreferences)
+    }
+
+    val systemStatsProvider: SystemStatsProvider by lazy {
+        SystemStatsProvider(this)
+    }
+
+    val weatherRepository: WeatherRepository by lazy {
+        WeatherRepository()
+    }
+
+    val mediaSessionController: MediaSessionController by lazy {
+        MediaSessionController(this)
+    }
+
+    val quickDockResolver: QuickDockResolver by lazy {
+        QuickDockResolver(this)
+    }
+
+    val faviconFetcher: FaviconFetcher by lazy {
+        FaviconFetcher(this)
+    }
+
+    val telemetryHub: TelemetryHub by lazy {
+        TelemetryHub(
+            appScope = applicationScope,
+            displayInspector = displayInspector,
+            systemStatsProvider = systemStatsProvider,
+            weatherRepository = weatherRepository,
+            mediaSessionController = mediaSessionController
+        )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        applicationScope.launch {
+            presetRepository.ensureSeeded()
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: GlassCanvasApp? = null
+
+        fun requireInstance(): GlassCanvasApp =
+            checkNotNull(instance) { "GlassCanvasApp has not been initialized yet." }
+    }
+}

@@ -1,0 +1,132 @@
+package com.glasscanvas.app.engine
+
+import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.model.DockItem
+import com.glasscanvas.app.domain.model.ModuleInstance
+import com.glasscanvas.app.domain.model.ModuleType
+
+enum class MediaControlAction {
+    PREVIOUS,
+    PLAY_PAUSE,
+    NEXT
+}
+
+sealed interface WallpaperTapTarget {
+    val module: ModuleInstance
+
+    data class MediaControl(
+        override val module: ModuleInstance,
+        val action: MediaControlAction
+    ) : WallpaperTapTarget
+
+    data class DockSlot(
+        override val module: ModuleInstance,
+        val slotIndex: Int,
+        val item: DockItem
+    ) : WallpaperTapTarget
+
+    data class ModuleBody(
+        override val module: ModuleInstance
+    ) : WallpaperTapTarget
+}
+
+object WallpaperHitTester {
+
+    fun filterVisibleModules(
+        modules: List<ModuleInstance>,
+        isLockScreen: Boolean
+    ): List<ModuleInstance> = modules
+        .filter { module ->
+            module.visible && (!isLockScreen || !module.hideOnLockScreen)
+        }
+        .sortedBy { it.zIndex }
+
+    fun hitTest(
+        x: Float,
+        y: Float,
+        canvasW: Float,
+        canvasH: Float,
+        modules: List<ModuleInstance>,
+        isLockScreen: Boolean = false
+    ): WallpaperTapTarget? {
+        if (canvasW <= 0f || canvasH <= 0f) return null
+        val visibleOrdered = filterVisibleModules(modules, isLockScreen)
+        val topHit = visibleOrdered.asReversed().firstOrNull { module ->
+            val rect = module.bounds.toCanvasRect(canvasW, canvasH)
+            x >= rect.x && x <= rect.right && y >= rect.y && y <= rect.bottom
+        } ?: return null
+
+        val rect = topHit.bounds.toCanvasRect(canvasW, canvasH)
+        return when (topHit.type) {
+            ModuleType.MEDIA_PLAYER -> {
+                resolveMediaControl(x, y, rect)?.let { action ->
+                    WallpaperTapTarget.MediaControl(topHit, action)
+                } ?: WallpaperTapTarget.ModuleBody(topHit)
+            }
+            ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> {
+                resolveDockSlot(x, y, rect, topHit.config.items)?.let { (idx, item) ->
+                    WallpaperTapTarget.DockSlot(topHit, idx, item)
+                } ?: WallpaperTapTarget.ModuleBody(topHit)
+            }
+            else -> WallpaperTapTarget.ModuleBody(topHit)
+        }
+    }
+
+    fun mediaControlRects(rect: CanvasRect): Map<MediaControlAction, CanvasRect> {
+        val controlsTop = rect.y + rect.height * 0.54f
+        val controlsHeight = (rect.height * 0.38f).coerceAtLeast(1f)
+        val controlsLeft = rect.x + rect.width * 0.34f
+        val controlsWidth = (rect.width * 0.60f).coerceAtLeast(3f)
+        val slotW = controlsWidth / 3f
+        return mapOf(
+            MediaControlAction.PREVIOUS to CanvasRect(controlsLeft, controlsTop, slotW, controlsHeight),
+            MediaControlAction.PLAY_PAUSE to CanvasRect(controlsLeft + slotW, controlsTop, slotW, controlsHeight),
+            MediaControlAction.NEXT to CanvasRect(controlsLeft + slotW * 2f, controlsTop, slotW, controlsHeight)
+        )
+    }
+
+    fun dockSlotRects(rect: CanvasRect, itemCount: Int): List<CanvasRect> {
+        if (itemCount <= 0) return emptyList()
+        val paddingX = rect.width * 0.04f
+        val paddingY = rect.height * 0.10f
+        val innerW = (rect.width - paddingX * 2f).coerceAtLeast(1f)
+        val innerH = (rect.height - paddingY * 2f).coerceAtLeast(1f)
+        val cols = if (rect.height > rect.width * 0.55f && itemCount > 2) {
+            2
+        } else {
+            itemCount.coerceAtMost(6)
+        }
+        val rows = ((itemCount + cols - 1) / cols).coerceAtLeast(1)
+        val cellW = innerW / cols
+        val cellH = innerH / rows
+        return List(itemCount) { index ->
+            val col = index % cols
+            val row = index / cols
+            CanvasRect(
+                x = rect.x + paddingX + col * cellW,
+                y = rect.y + paddingY + row * cellH,
+                width = cellW,
+                height = cellH
+            )
+        }
+    }
+
+    private fun resolveMediaControl(x: Float, y: Float, rect: CanvasRect): MediaControlAction? {
+        return mediaControlRects(rect).entries.firstOrNull { (_, box) ->
+            x >= box.x && x <= box.right && y >= box.y && y <= box.bottom
+        }?.key
+    }
+
+    private fun resolveDockSlot(
+        x: Float,
+        y: Float,
+        rect: CanvasRect,
+        items: List<DockItem>
+    ): Pair<Int, DockItem>? {
+        val slots = dockSlotRects(rect, items.size)
+        val index = slots.indexOfFirst { box ->
+            x >= box.x && x <= box.right && y >= box.y && y <= box.bottom
+        }
+        return if (index in items.indices) index to items[index] else null
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">GlassCanvas</string>
+    <string name="wallpaper_description" tools:ignore="UnusedResources">Frosted-glass modular live wallpaper with foldable dual-screen layouts</string>
+</resources>

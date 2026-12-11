@@ -1,0 +1,152 @@
+package com.glasscanvas.app.engine
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import androidx.core.graphics.withSave
+import com.glasscanvas.app.domain.model.CardStyle
+import com.glasscanvas.app.domain.model.ModuleStyleOverride
+import com.glasscanvas.app.domain.model.ThemeConfig
+import kotlin.math.roundToInt
+
+class GlassCardRenderer {
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val clipPath = Path()
+    private val rectF = RectF()
+    private val blurNode = RenderNode("GlassCardBlurNode")
+    private var cachedBlurRadiusPx = -1f
+
+    fun drawCard(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        density: Float,
+        theme: ThemeConfig,
+        override: ModuleStyleOverride,
+        backdropNode: RenderNode? = null
+    ) {
+        val style = override.customCardStyle ?: theme.cardStyle
+        if (style == CardStyle.FRAMELESS) return
+
+        val cornerPx = (override.customCornerRadiusDp ?: theme.cornerRadiusDp) * density
+        val alpha = (override.customAlpha ?: theme.cardAlpha).coerceIn(0f, 1f)
+        val tintArgb = (override.customTintArgb ?: theme.cardTintArgb).toInt()
+        rectF.set(left, top, right, bottom)
+
+        when (style) {
+            CardStyle.FROSTED_GLASS -> {
+                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode)
+                fillPaint.color = applyAlpha(tintArgb, alpha.coerceAtLeast(0.18f))
+                canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
+                if (override.showBorder) {
+                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha, isOneUi = false)
+                }
+            }
+            CardStyle.ONE_UI_GLASS -> {
+                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode)
+                val hollowAlpha = (alpha * 0.55f).coerceIn(0.06f, 0.35f)
+                fillPaint.color = applyAlpha(tintArgb, hollowAlpha)
+                canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
+                if (override.showBorder) {
+                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha.coerceAtLeast(0.26f), isOneUi = true)
+                }
+            }
+            CardStyle.SOLID_CARD -> {
+                fillPaint.color = applyAlpha(tintArgb, alpha.coerceAtLeast(0.82f))
+                canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
+                if (override.showBorder) {
+                    borderPaint.strokeWidth = 1f * density
+                    borderPaint.shader = null
+                    borderPaint.color = applyAlpha(Color.WHITE, theme.borderAlpha * 0.65f)
+                    canvas.drawRoundRect(rectF, cornerPx, cornerPx, borderPaint)
+                }
+            }
+            CardStyle.FRAMELESS -> Unit
+        }
+    }
+
+    private fun drawBackdropBlur(
+        canvas: Canvas,
+        bounds: RectF,
+        cornerPx: Float,
+        blurRadiusPx: Float,
+        backdropNode: RenderNode?
+    ) {
+        if (canvas.isHardwareAccelerated && backdropNode != null && blurRadiusPx > 0.5f) {
+            val safeBlur = blurRadiusPx.coerceIn(1f, 80f)
+            val width = bounds.width().roundToInt().coerceAtLeast(1)
+            val height = bounds.height().roundToInt().coerceAtLeast(1)
+            if (cachedBlurRadiusPx != safeBlur) {
+                blurNode.setRenderEffect(
+                    RenderEffect.createBlurEffect(safeBlur, safeBlur, Shader.TileMode.CLAMP)
+                )
+                cachedBlurRadiusPx = safeBlur
+            }
+            blurNode.setPosition(0, 0, width, height)
+            val rec = blurNode.beginRecording(width, height)
+            rec.translate(-bounds.left, -bounds.top)
+            rec.drawRenderNode(backdropNode)
+            blurNode.endRecording()
+
+            canvas.withSave {
+                clipPath.reset()
+                clipPath.addRoundRect(bounds, cornerPx, cornerPx, Path.Direction.CW)
+                clipPath(clipPath)
+                translate(bounds.left, bounds.top)
+                drawRenderNode(blurNode)
+            }
+        } else {
+            // Software canvas fallback (headless tests / non-hardware surfaces)
+            fillPaint.color = Color.argb(46, 235, 244, 255)
+            canvas.drawRoundRect(bounds, cornerPx, cornerPx, fillPaint)
+        }
+    }
+
+    private fun drawSpecularBorder(
+        canvas: Canvas,
+        bounds: RectF,
+        cornerPx: Float,
+        density: Float,
+        borderAlpha: Float,
+        isOneUi: Boolean
+    ) {
+        val topAlpha = (if (isOneUi) borderAlpha * 1.45f else borderAlpha).coerceIn(0.12f, 0.78f)
+        val bottomAlpha = (borderAlpha * 0.30f).coerceIn(0.05f, 0.28f)
+        specularPaint.strokeWidth = 1f * density
+        specularPaint.shader = LinearGradient(
+            bounds.left,
+            bounds.top,
+            bounds.left,
+            bounds.bottom,
+            intArrayOf(
+                applyAlpha(Color.WHITE, topAlpha),
+                applyAlpha(Color.WHITE, bottomAlpha)
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(bounds, cornerPx, cornerPx, specularPaint)
+    }
+
+    private fun applyAlpha(argb: Int, alphaFraction: Float): Int {
+        val a = (alphaFraction.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        return Color.argb(a, Color.red(argb), Color.green(argb), Color.blue(argb))
+    }
+}

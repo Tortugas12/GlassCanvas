@@ -1,0 +1,401 @@
+package com.glasscanvas.app.engine
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import androidx.core.graphics.withClip
+import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.model.ModuleInstance
+import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.ThemeConfig
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class ModuleContentRenderer {
+
+    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val tempRect = RectF()
+
+    fun drawContent(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        theme: ThemeConfig,
+        telemetry: TelemetrySnapshot,
+        nowEpochMs: Long
+    ) {
+        val primary = theme.textPrimaryArgb.toInt()
+        val secondary = theme.textSecondaryArgb.toInt()
+        val accent = theme.accentArgb.toInt()
+        val scale = theme.fontScale.coerceIn(0.75f, 1.4f)
+
+        canvas.withClip(rect.x, rect.y, rect.right, rect.bottom) {
+            when (module.type) {
+                ModuleType.CLOCK -> drawClock(this, module, rect, density, scale, primary, secondary, nowEpochMs)
+                ModuleType.CALENDAR_DATE -> drawCalendar(this, rect, density, scale, primary, accent, nowEpochMs)
+                ModuleType.WEATHER -> drawWeather(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent)
+                ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent)
+            }
+        }
+    }
+
+    private fun drawClock(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        nowEpochMs: Long
+    ) {
+        val pattern = when {
+            module.config.use24HourClock && module.config.showSeconds -> "HH:mm:ss"
+            module.config.use24HourClock -> "HH:mm"
+            module.config.showSeconds -> "h:mm:ss a"
+            else -> "h:mm"
+        }
+        val date = Date(nowEpochMs)
+        val timeText = SimpleDateFormat(pattern, Locale.getDefault()).format(date)
+        val dateText = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(date)
+
+        val pad = 14f * density
+        titlePaint.color = primary
+        titlePaint.textSize = (rect.height * 0.42f * scale).coerceIn(18f * density, 54f * density)
+        canvas.drawText(timeText, rect.x + pad, rect.y + rect.height * 0.54f, titlePaint)
+
+        bodyPaint.color = secondary
+        bodyPaint.textSize = (13f * density * scale).coerceAtMost(rect.height * 0.22f)
+        canvas.drawText(dateText, rect.x + pad, rect.y + rect.height * 0.80f, bodyPaint)
+    }
+
+    private fun drawCalendar(
+        canvas: Canvas,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        accent: Int,
+        nowEpochMs: Long
+    ) {
+        val date = Date(nowEpochMs)
+        val dayName = SimpleDateFormat("EEEE", Locale.getDefault()).format(date).uppercase(Locale.getDefault())
+        val dayNum = SimpleDateFormat("d", Locale.getDefault()).format(date)
+        val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(date)
+        val pad = 14f * density
+
+        bodyPaint.color = accent
+        bodyPaint.textSize = 11f * density * scale
+        canvas.drawText(dayName, rect.x + pad, rect.y + pad + 10f * density, bodyPaint)
+
+        titlePaint.color = primary
+        titlePaint.textSize = (rect.height * 0.42f * scale).coerceIn(18f * density, 44f * density)
+        canvas.drawText(dayNum, rect.x + pad, rect.y + rect.height * 0.68f, titlePaint)
+
+        bodyPaint.color = primary
+        bodyPaint.textSize = 12f * density * scale
+        canvas.drawText(month, rect.x + pad, rect.bottom - pad * 0.6f, bodyPaint)
+    }
+
+    private fun drawWeather(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int,
+        telemetry: TelemetrySnapshot
+    ) {
+        val pad = 14f * density
+        val snap = telemetry.weather.snapshot
+        val tempLabel = if (snap != null) {
+            val unit = if (snap.useFahrenheit || module.config.useFahrenheit) "°F" else "°C"
+            "${snap.temperature.roundToInt()}$unit"
+        } else {
+            "--°"
+        }
+        val condLabel = snap?.condition?.label ?: if (telemetry.weather.isLoading) "Loading..." else "Tap for forecast"
+        val locLabel = snap?.locationName ?: module.config.weatherCity.ifBlank { "Weather" }
+
+        bodyPaint.color = accent
+        bodyPaint.textSize = 11f * density * scale
+        canvas.drawText(truncate(locLabel, 18), rect.x + pad, rect.y + pad + 9f * density, bodyPaint)
+
+        titlePaint.color = primary
+        titlePaint.textSize = (rect.height * 0.34f * scale).coerceIn(16f * density, 38f * density)
+        canvas.drawText(tempLabel, rect.x + pad, rect.y + rect.height * 0.62f, titlePaint)
+
+        bodyPaint.color = secondary
+        bodyPaint.textSize = 12f * density * scale
+        canvas.drawText(truncate(condLabel, 20), rect.x + pad, rect.bottom - pad * 0.7f, bodyPaint)
+    }
+
+    private fun drawSystemStats(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int,
+        telemetry: TelemetrySnapshot
+    ) {
+        val stats = telemetry.systemStats
+        val pad = 12f * density
+        val rows = buildList {
+            add("BAT" to (stats.batteryPercent / 100f))
+            if (module.config.showRam) add("RAM" to (stats.ramUsedPercent / 100f))
+            if (module.config.showStorage) add("STO" to (stats.storageUsedPercent / 100f))
+        }
+        val rowHeight = ((rect.height - pad * 2f) / rows.size.coerceAtLeast(1)).coerceAtLeast(12f * density)
+        bodyPaint.textSize = 11f * density * scale
+
+        rows.forEachIndexed { idx, (label, fraction) ->
+            val y = rect.y + pad + rowHeight * idx
+            bodyPaint.color = primary
+            canvas.drawText("$label ${(fraction * 100f).roundToInt()}%", rect.x + pad, y + 11f * density, bodyPaint)
+
+            val barTop = y + 15f * density
+            val barH = 5f * density
+            val barW = (rect.width - pad * 2f).coerceAtLeast(10f)
+            fillPaint.color = Color.argb(60, 255, 255, 255)
+            tempRect.set(rect.x + pad, barTop, rect.x + pad + barW, barTop + barH)
+            canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
+
+            fillPaint.color = accent
+            tempRect.set(rect.x + pad, barTop, rect.x + pad + barW * fraction.coerceIn(0.02f, 1f), barTop + barH)
+            canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
+        }
+        if (module.config.showThermal) {
+            bodyPaint.color = secondary
+            bodyPaint.textSize = 9.5f * density * scale
+            canvas.drawText(
+                "${stats.networkKind.name} • ${stats.thermalLevel.name}",
+                rect.x + pad,
+                rect.bottom - 6f * density,
+                bodyPaint
+            )
+        }
+    }
+
+    private fun drawBatteryCard(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int,
+        telemetry: TelemetrySnapshot
+    ) {
+        val stats = telemetry.systemStats
+        val radius = (min(rect.width, rect.height) * 0.28f).coerceAtLeast(14f * density)
+        val cx = rect.x + radius + 16f * density
+        val cy = rect.centerY
+        ringPaint.strokeWidth = 5f * density
+        ringPaint.color = Color.argb(56, 255, 255, 255)
+        canvas.drawCircle(cx, cy, radius, ringPaint)
+
+        ringPaint.color = accent
+        tempRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        canvas.drawArc(tempRect, -90f, (stats.batteryPercent / 100f) * 360f, false, ringPaint)
+
+        titlePaint.color = primary
+        titlePaint.textSize = 18f * density * scale
+        val tx = cx + radius + 14f * density
+        canvas.drawText("${stats.batteryPercent}%", tx, cy, titlePaint)
+
+        bodyPaint.color = secondary
+        bodyPaint.textSize = 11f * density * scale
+        val sub = if (module.config.showBatteryWattage && stats.batteryWattageW > 0.1f) {
+            String.format(Locale.US, "%.1fW • %.0f°C", stats.batteryWattageW, stats.batteryTempC)
+        } else if (stats.isCharging) {
+            "Charging"
+        } else {
+            "Battery"
+        }
+        canvas.drawText(sub, tx, cy + 16f * density, bodyPaint)
+    }
+
+    private fun drawMediaPlayer(
+        canvas: Canvas,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int,
+        telemetry: TelemetrySnapshot
+    ) {
+        val media = telemetry.media
+        val pad = 12f * density
+        val artSize = (min(rect.height - pad * 2f, rect.width * 0.26f)).coerceAtLeast(24f * density)
+        tempRect.set(rect.x + pad, rect.y + (rect.height - artSize) / 2f, rect.x + pad + artSize, rect.y + (rect.height + artSize) / 2f)
+        val art = media.albumArt
+        if (art != null && !art.isRecycled) {
+            canvas.drawBitmap(art, null, tempRect, null)
+        } else {
+            fillPaint.color = Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent))
+            canvas.drawRoundRect(tempRect, 10f * density, 10f * density, fillPaint)
+        }
+
+        val textX = tempRect.right + 12f * density
+        titlePaint.color = primary
+        titlePaint.textSize = 14f * density * scale
+        val title = if (media.hasActiveSession) media.title.ifBlank { "Playing Media" } else "No Active Media"
+        canvas.drawText(truncate(title, 22), textX, rect.y + rect.height * 0.32f, titlePaint)
+
+        bodyPaint.color = secondary
+        bodyPaint.textSize = 11.5f * density * scale
+        val artist = if (media.hasActiveSession) media.artist.ifBlank { media.packageName } else "Tap controls when playing"
+        canvas.drawText(truncate(artist, 26), textX, rect.y + rect.height * 0.48f, bodyPaint)
+
+        val controls = WallpaperHitTester.mediaControlRects(rect)
+        labelPaint.color = primary
+        labelPaint.textSize = 14f * density * scale
+        controls.forEach { (action, box) ->
+            fillPaint.color = if (action == MediaControlAction.PLAY_PAUSE) {
+                Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent))
+            } else {
+                Color.argb(46, 255, 255, 255)
+            }
+            val r = min(box.width, box.height) * 0.36f
+            canvas.drawCircle(box.centerX, box.centerY, r, fillPaint)
+            val glyph = when (action) {
+                MediaControlAction.PREVIOUS -> "<<"
+                MediaControlAction.PLAY_PAUSE -> if (media.isPlaying) "||" else ">"
+                MediaControlAction.NEXT -> ">>"
+            }
+            canvas.drawText(glyph, box.centerX, box.centerY + 5f * density, labelPaint)
+        }
+    }
+
+    private fun drawNotifications(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int,
+        telemetry: TelemetrySnapshot
+    ) {
+        val pad = 12f * density
+        bodyPaint.color = accent
+        bodyPaint.textSize = 11f * density * scale
+        val total = telemetry.notifications.sumOf { it.count }
+        canvas.drawText("NOTIFICATIONS ($total)", rect.x + pad, rect.y + pad + 9f * density, bodyPaint)
+
+        val groups = telemetry.notifications.take(module.config.maxNotificationItems.coerceIn(1, 6))
+        if (groups.isEmpty()) {
+            bodyPaint.color = secondary
+            bodyPaint.textSize = 12f * density * scale
+            val msg = if (telemetry.isNotificationListenerConnected) "All caught up" else "Tap to enable notifications"
+            canvas.drawText(msg, rect.x + pad, rect.centerY + 4f * density, bodyPaint)
+            return
+        }
+
+        val startY = rect.y + pad + 22f * density
+        val rowH = ((rect.bottom - startY - pad * 0.5f) / groups.size).coerceAtLeast(18f * density)
+        groups.forEachIndexed { idx, group ->
+            val y = startY + idx * rowH
+            val topItem = group.items.firstOrNull()
+            titlePaint.color = primary
+            titlePaint.textSize = 12f * density * scale
+            canvas.drawText("${truncate(group.appLabel, 14)} (${group.count})", rect.x + pad, y + 11f * density, titlePaint)
+            if (topItem != null && rowH >= 24f * density) {
+                bodyPaint.color = secondary
+                bodyPaint.textSize = 10.5f * density * scale
+                canvas.drawText(truncate(topItem.title.ifBlank { topItem.text }, 28), rect.x + pad, y + 23f * density, bodyPaint)
+            }
+        }
+    }
+
+    private fun drawDockGrid(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        accent: Int
+    ) {
+        val items = module.config.items
+        if (items.isEmpty()) {
+            labelPaint.color = primary
+            labelPaint.textSize = 12f * density * scale
+            canvas.drawText("Quick Dock", rect.centerX, rect.centerY + 4f * density, labelPaint)
+            return
+        }
+        val slots = WallpaperHitTester.dockSlotRects(rect, items.size)
+        labelPaint.color = primary
+        labelPaint.textSize = 11f * density * scale
+        slots.forEachIndexed { idx, box ->
+            val item = items[idx]
+            val r = (min(box.width, box.height) * 0.30f).coerceAtLeast(10f * density)
+            fillPaint.color = Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent))
+            canvas.drawCircle(box.centerX, box.centerY - 4f * density, r, fillPaint)
+            val initials = item.label.trim().take(2).uppercase(Locale.getDefault()).ifBlank { "?" }
+            canvas.drawText(initials, box.centerX, box.centerY, labelPaint)
+        }
+    }
+
+    private fun drawAppFolder(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int
+    ) {
+        val pad = 12f * density
+        titlePaint.color = primary
+        titlePaint.textSize = 13f * density * scale
+        canvas.drawText(truncate(module.config.folderName.ifBlank { "Folder" }, 18), rect.x + pad, rect.y + pad + 11f * density, titlePaint)
+
+        bodyPaint.color = secondary
+        bodyPaint.textSize = 11f * density * scale
+        canvas.drawText("${module.config.items.size} items • Tap to open", rect.x + pad, rect.bottom - pad * 0.7f, bodyPaint)
+
+        fillPaint.color = Color.argb(85, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawCircle(rect.right - 22f * density, rect.y + 22f * density, 8f * density, fillPaint)
+    }
+
+    private fun truncate(text: String, maxChars: Int): String =
+        if (text.length <= maxChars) text else text.take((maxChars - 1).coerceAtLeast(1)) + "…"
+}
