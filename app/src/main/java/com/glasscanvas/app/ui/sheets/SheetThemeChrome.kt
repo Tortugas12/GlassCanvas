@@ -1,11 +1,18 @@
 package com.glasscanvas.app.ui.sheets
 
+import android.app.Activity
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,20 +25,43 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.domain.model.ThemeConfig
+import kotlinx.coroutines.launch
 
 object SheetChromeSpec {
     const val MIN_READABILITY_ALPHA = 0.90f
+    const val ENTER_DURATION_MS = 260
+    const val EXIT_FADE_DURATION_MS = 160
+    const val ENTER_MIN_SCALE = 0.25f
 
     fun resolvedSheetAlpha(themeCardAlpha: Float): Float =
         themeCardAlpha.coerceIn(MIN_READABILITY_ALPHA, 0.97f)
+
+    fun clampOrigin(fraction: Float): Float =
+        if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0.5f
+}
+
+fun Activity.finishWithoutWindowTransition() {
+    finish()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+    } else {
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
 }
 
 @Composable
@@ -39,6 +69,8 @@ fun TranslucentSheetScaffold(
     title: String,
     theme: ThemeConfig,
     onDismiss: () -> Unit,
+    originXFraction: Float = 0.5f,
+    originYFraction: Float = 0.5f,
     headerActionLabel: String? = null,
     onHeaderAction: (() -> Unit)? = null,
     content: @Composable () -> Unit
@@ -54,22 +86,78 @@ fun TranslucentSheetScaffold(
     val cornerDp = theme.cornerRadiusDp.coerceIn(16f, 30f).dp
     val accentColor = Color(theme.accentArgb.toInt())
 
+    val clampedOriginX = SheetChromeSpec.clampOrigin(originXFraction)
+    val clampedOriginY = SheetChromeSpec.clampOrigin(originYFraction)
+
+    val enterProgress = remember { Animatable(0f) }
+    val exitAlpha = remember { Animatable(1f) }
+    var isDismissing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = SheetChromeSpec.ENTER_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+
+    val triggerDismiss: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            scope.launch {
+                exitAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = SheetChromeSpec.EXIT_FADE_DURATION_MS,
+                        easing = LinearOutSlowInEasing
+                    )
+                )
+                onDismiss()
+            }
+        }
+    }
+
+    BackHandler(enabled = !isDismissing) {
+        triggerDismiss()
+    }
+
     MaterialTheme(colorScheme = darkColorScheme()) {
-        Box(
-            contentAlignment = Alignment.BottomCenter,
+        BoxWithConstraints(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Color(0x66000000).copy(
+                        alpha = 0.40f * enterProgress.value * exitAlpha.value
+                    )
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss
+                    onClick = triggerDismiss
                 )
-                .padding(horizontal = 12.dp, vertical = 24.dp)
+                .padding(horizontal = 16.dp, vertical = 28.dp)
         ) {
+            val screenW = constraints.maxWidth.toFloat()
+            val screenH = constraints.maxHeight.toFloat()
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 580.dp)
+                    .graphicsLayer {
+                        val p = enterProgress.value
+                        val scale = SheetChromeSpec.ENTER_MIN_SCALE +
+                            (1f - SheetChromeSpec.ENTER_MIN_SCALE) * p
+                        translationX = (clampedOriginX - 0.5f) * screenW * (1f - p)
+                        translationY = (clampedOriginY - 0.5f) * screenH * (1f - p)
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = p * exitAlpha.value
+                    }
                     .background(surfaceColor, RoundedCornerShape(cornerDp))
                     .border(1.dp, Color(0x80FFFFFF), RoundedCornerShape(cornerDp))
                     .clickable(
@@ -95,10 +183,14 @@ fun TranslucentSheetScaffold(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (headerActionLabel != null && onHeaderAction != null) {
                             TextButton(onClick = onHeaderAction) {
-                                Text(text = headerActionLabel, color = accentColor, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = headerActionLabel,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = triggerDismiss) {
                             Text(text = "Close", color = Color(0xCCFFFFFF))
                         }
                     }

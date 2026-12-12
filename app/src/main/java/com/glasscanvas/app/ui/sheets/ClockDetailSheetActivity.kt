@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.domain.model.ThemeConfig
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.time.Instant
 import java.time.ZoneId
@@ -75,12 +76,24 @@ object ClockDetailFormatter {
 class ClockDetailSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
 
+    override fun onStart() {
+        super.onStart()
+        ForegroundOverlayTracker.onOverlayStarted()
+    }
+
+    override fun onStop() {
+        ForegroundOverlayTracker.onOverlayStopped()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
         val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
+        val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
+        val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
@@ -105,7 +118,9 @@ class ClockDetailSheetActivity : ComponentActivity() {
             TranslucentSheetScaffold(
                 title = "Clock & Date",
                 theme = theme,
-                onDismiss = { finish() }
+                onDismiss = { finishWithoutWindowTransition() },
+                originXFraction = originX,
+                originYFraction = originY
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

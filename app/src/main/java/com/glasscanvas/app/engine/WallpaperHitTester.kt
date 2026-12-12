@@ -4,6 +4,7 @@ import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
+import kotlin.math.min
 
 enum class MediaControlAction {
     PREVIOUS,
@@ -78,10 +79,24 @@ object WallpaperHitTester {
         val controlsLeft = rect.x + rect.width * 0.34f
         val controlsWidth = (rect.width * 0.60f).coerceAtLeast(3f)
         val slotW = controlsWidth / 3f
+        val radius = (min(slotW, controlsHeight) * 0.36f).coerceAtLeast(1f)
+        val size = radius * 2f
+        val cy = controlsTop + controlsHeight * 0.5f
+
+        fun buttonBox(slotIndex: Int): CanvasRect {
+            val cx = controlsLeft + slotW * (slotIndex + 0.5f)
+            return CanvasRect(
+                x = cx - radius,
+                y = cy - radius,
+                width = size,
+                height = size
+            )
+        }
+
         return mapOf(
-            MediaControlAction.PREVIOUS to CanvasRect(controlsLeft, controlsTop, slotW, controlsHeight),
-            MediaControlAction.PLAY_PAUSE to CanvasRect(controlsLeft + slotW, controlsTop, slotW, controlsHeight),
-            MediaControlAction.NEXT to CanvasRect(controlsLeft + slotW * 2f, controlsTop, slotW, controlsHeight)
+            MediaControlAction.PREVIOUS to buttonBox(0),
+            MediaControlAction.PLAY_PAUSE to buttonBox(1),
+            MediaControlAction.NEXT to buttonBox(2)
         )
     }
 

@@ -28,8 +28,20 @@ class GlassCardRenderer {
     }
     private val clipPath = Path()
     private val rectF = RectF()
-    private val blurNode = RenderNode("GlassCardBlurNode")
-    private var cachedBlurRadiusPx = -1f
+    private val blurNodes = HashMap<String, RenderNode>()
+    private val cachedBlurRadiiPx = HashMap<String, Float>()
+
+    fun pruneNodes(activeIds: Set<String>) {
+        val iterator = blurNodes.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key !in activeIds) {
+                entry.value.discardDisplayList()
+                cachedBlurRadiiPx.remove(entry.key)
+                iterator.remove()
+            }
+        }
+    }
 
     fun drawCard(
         canvas: Canvas,
@@ -40,7 +52,8 @@ class GlassCardRenderer {
         density: Float,
         theme: ThemeConfig,
         override: ModuleStyleOverride,
-        backdropNode: RenderNode? = null
+        backdropNode: RenderNode? = null,
+        moduleId: String = ""
     ) {
         val style = override.customCardStyle ?: theme.cardStyle
         if (style == CardStyle.FRAMELESS) return
@@ -52,7 +65,7 @@ class GlassCardRenderer {
 
         when (style) {
             CardStyle.FROSTED_GLASS -> {
-                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode)
+                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
                 fillPaint.color = applyAlpha(tintArgb, alpha.coerceAtLeast(0.18f))
                 canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
                 if (override.showBorder) {
@@ -60,7 +73,7 @@ class GlassCardRenderer {
                 }
             }
             CardStyle.ONE_UI_GLASS -> {
-                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode)
+                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
                 val hollowAlpha = (alpha * 0.55f).coerceIn(0.06f, 0.35f)
                 fillPaint.color = applyAlpha(tintArgb, hollowAlpha)
                 canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
@@ -87,17 +100,19 @@ class GlassCardRenderer {
         bounds: RectF,
         cornerPx: Float,
         blurRadiusPx: Float,
-        backdropNode: RenderNode?
+        backdropNode: RenderNode?,
+        moduleId: String
     ) {
         if (canvas.isHardwareAccelerated && backdropNode != null && blurRadiusPx > 0.5f) {
             val safeBlur = blurRadiusPx.coerceIn(1f, 80f)
             val width = bounds.width().roundToInt().coerceAtLeast(1)
             val height = bounds.height().roundToInt().coerceAtLeast(1)
-            if (cachedBlurRadiusPx != safeBlur) {
+            val blurNode = blurNodes.getOrPut(moduleId) { RenderNode("GlassCardBlur_$moduleId") }
+            if (cachedBlurRadiiPx[moduleId] != safeBlur) {
                 blurNode.setRenderEffect(
                     RenderEffect.createBlurEffect(safeBlur, safeBlur, Shader.TileMode.CLAMP)
                 )
-                cachedBlurRadiusPx = safeBlur
+                cachedBlurRadiiPx[moduleId] = safeBlur
             }
             blurNode.setPosition(0, 0, width, height)
             val rec = blurNode.beginRecording(width, height)

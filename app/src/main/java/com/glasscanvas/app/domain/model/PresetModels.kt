@@ -37,7 +37,9 @@ data class ThemeConfig(
     val textPrimaryArgb: Long = 0xFFF8FAFC,
     val textSecondaryArgb: Long = 0xB3E2E8F0L,
     val useDarkGlass: Boolean = true,
-    val fontScale: Float = 1.0f
+    val fontScale: Float = 1.0f,
+    val fontFamily: FontFamilyChoice = FontFamilyChoice.SANS,
+    val textAlign: TextAlignChoice = TextAlignChoice.LEFT
 )
 
 @Serializable
@@ -55,6 +57,7 @@ data class BackgroundConfig(
 data class SnapSettings(
     val gridEnabled: Boolean = false,
     val gridStepDp: Float = 16f,
+    val magneticEnabled: Boolean = true,
     val showSafeAreaGuides: Boolean = true,
     val magneticThresholdDp: Float = 8f,
     val gutterDp: Float = 12f

@@ -193,7 +193,43 @@ class SheetStateTest {
         assertEquals("Play", idle.playPauseLabel)
         assertNull(idle.durationLabel)
         assertFalse(idle.canControl)
+        assertFalse(idle.canPlayPause)
         assertFalse(idle.canOpenPlayer)
+
+        val selectedCold = MediaHubSheetMapper.map(
+            MediaPlaybackSnapshot(
+                hasActiveSession = false,
+                packageName = "com.apple.android.music",
+                title = "Apple Music",
+                artist = "Ready to play",
+                isPlaying = false
+            )
+        )
+        assertEquals("Apple Music", selectedCold.title)
+        assertEquals("Ready to play", selectedCold.subtitle)
+        assertEquals("Ready", selectedCold.statusLabel)
+        assertEquals("Play", selectedCold.playPauseLabel)
+        assertFalse(selectedCold.canControl)
+        assertTrue(selectedCold.canPlayPause)
+        assertTrue(selectedCold.canOpenPlayer)
+    }
+
+    @Test
+    fun `sheet tap-origin clamping handles out-of-range and non-finite coordinates`() {
+        assertEquals(0.0f, SheetChromeSpec.clampOrigin(-0.4f), 0.0001f)
+        assertEquals(1.0f, SheetChromeSpec.clampOrigin(1.7f), 0.0001f)
+        assertEquals(0.35f, SheetChromeSpec.clampOrigin(0.35f), 0.0001f)
+        assertEquals(0.5f, SheetChromeSpec.clampOrigin(Float.NaN), 0.0001f)
+        assertEquals(0.5f, SheetChromeSpec.clampOrigin(Float.POSITIVE_INFINITY), 0.0001f)
+    }
+
+    @Test
+    fun `media source manager reducer reorders up and down safely`() {
+        val initial = listOf("a", "b", "c")
+        assertEquals(listOf("b", "a", "c"), MediaSourceManagerReducer.moveUp(initial, "b"))
+        assertEquals(initial, MediaSourceManagerReducer.moveUp(initial, "a"))
+        assertEquals(listOf("a", "c", "b"), MediaSourceManagerReducer.moveDown(initial, "b"))
+        assertEquals(initial, MediaSourceManagerReducer.moveDown(initial, "c"))
     }
 
     @Test

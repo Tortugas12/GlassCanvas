@@ -55,12 +55,52 @@ data class ModuleBounds(
 }
 
 @Serializable
+enum class DockItemType {
+    APP,
+    SHORTCUT,
+    UTILITY
+}
+
+@Serializable
+enum class UtilityAction(val displayName: String) {
+    FLASHLIGHT("Flashlight"),
+    WIFI_PANEL("Wi-Fi & Internet"),
+    BLUETOOTH_SETTINGS("Bluetooth"),
+    VOLUME_PANEL("Volume & Sound"),
+    SYSTEM_SETTINGS("Settings"),
+    CAMERA("Camera"),
+    GLASS_EDITOR("GlassCanvas Editor")
+}
+
+@Serializable
+enum class FontFamilyChoice(val displayName: String) {
+    SANS("Sans"),
+    SERIF("Serif"),
+    MONO("Mono"),
+    ROUNDED("Rounded")
+}
+
+@Serializable
+enum class TextAlignChoice(val displayName: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
+@Serializable
 data class ModuleStyleOverride(
     val customCardStyle: CardStyle? = null,
     val customAlpha: Float? = null,
     val customCornerRadiusDp: Float? = null,
     val customTintArgb: Long? = null,
-    val showBorder: Boolean = true
+    val showBorder: Boolean = true,
+    val customTitle: String? = null,
+    val customAccentArgb: Long? = null,
+    val customTextPrimaryArgb: Long? = null,
+    val customTextSecondaryArgb: Long? = null,
+    val customFontScale: Float? = null,
+    val customFontFamily: FontFamilyChoice? = null,
+    val textAlign: TextAlignChoice? = null
 )
 
 @Serializable
@@ -69,7 +109,9 @@ data class DockItem(
     val label: String,
     val packageName: String? = null,
     val url: String? = null,
-    val iconKey: String? = null
+    val iconKey: String? = null,
+    val itemType: DockItemType = DockItemType.APP,
+    val utilityAction: UtilityAction? = null
 )
 
 @Serializable

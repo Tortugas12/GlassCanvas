@@ -1,125 +1,124 @@
 package com.glasscanvas.app.ui.editor
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glasscanvas.app.data.telemetry.InstalledAppEntry
+import com.glasscanvas.app.data.telemetry.LocationResolver
+import com.glasscanvas.app.data.telemetry.WeatherRepository
 import com.glasscanvas.app.domain.model.ModuleInstance
-import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.ThemeConfig
+
+private enum class CardDesignTab(val label: String) {
+    CONTENT("Content"),
+    THEME("Theme"),
+    TEXT("Text")
+}
 
 @Composable
 fun ModuleEditorPopup(
     module: ModuleInstance,
+    theme: ThemeConfig,
+    installedApps: List<InstalledAppEntry>,
+    weatherRepository: WeatherRepository,
+    locationResolver: LocationResolver,
     onMutate: ((ModuleInstance) -> ModuleInstance) -> Unit,
+    onShiftZOrder: (Boolean) -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onApplyStyleToAll: () -> Unit,
+    onApplyTextToAll: () -> Unit,
+    onResetToGlobal: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var selectedTab by remember(module.id) { mutableStateOf(CardDesignTab.CONTENT) }
+    val accentColor = Color((module.styleOverride.customAccentArgb ?: theme.accentArgb).toInt())
+
     GlassPopupContainer(
-        title = "Edit ${module.type.name.replace('_', ' ')}",
+        title = module.type.name.replace('_', ' '),
         onDismiss = onDismiss,
         modifier = modifier
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ToggleRow(
-                label = "Hide on Lock Screen",
-                checked = module.hideOnLockScreen,
-                onCheckedChange = { checked -> onMutate { it.copy(hideOnLockScreen = checked) } }
-            )
-            ToggleRow(
-                label = "Show Card Border",
-                checked = module.styleOverride.showBorder,
-                onCheckedChange = { checked ->
-                    onMutate { it.copy(styleOverride = it.styleOverride.copy(showBorder = checked)) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                CardDesignTab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (selected) accentColor.copy(alpha = 0.25f) else Color(0x18FFFFFF),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) accentColor else Color(0x33FFFFFF),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { selectedTab = tab }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = tab.label,
+                            color = if (selected) accentColor else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 }
-            )
+            }
 
-            val alpha = module.styleOverride.customAlpha ?: 0.28f
-            Text(text = "Custom Opacity: ${(alpha * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
-            Slider(
-                value = alpha,
-                onValueChange = { v ->
-                    onMutate { it.copy(styleOverride = it.styleOverride.copy(customAlpha = v)) }
-                },
-                valueRange = 0.05f..0.95f
-            )
-
-            when (module.type) {
-                ModuleType.CLOCK -> {
-                    ToggleRow(
-                        label = "24-Hour Clock",
-                        checked = module.config.use24HourClock,
-                        onCheckedChange = { v -> onMutate { it.copy(config = it.config.copy(use24HourClock = v)) } }
-                    )
-                    ToggleRow(
-                        label = "Show Seconds",
-                        checked = module.config.showSeconds,
-                        onCheckedChange = { v -> onMutate { it.copy(config = it.config.copy(showSeconds = v)) } }
-                    )
-                }
-                ModuleType.WEATHER -> {
-                    OutlinedTextField(
-                        value = module.config.weatherCity,
-                        onValueChange = { city -> onMutate { it.copy(config = it.config.copy(weatherCity = city)) } },
-                        label = { Text("City Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    ToggleRow(
-                        label = "Use Fahrenheit (°F)",
-                        checked = module.config.useFahrenheit,
-                        onCheckedChange = { v -> onMutate { it.copy(config = it.config.copy(useFahrenheit = v)) } }
-                    )
-                }
-                ModuleType.SYSTEM_STATS, ModuleType.BATTERY_CARD -> {
-                    ToggleRow(
-                        label = "Show Wattage",
-                        checked = module.config.showBatteryWattage,
-                        onCheckedChange = { v -> onMutate { it.copy(config = it.config.copy(showBatteryWattage = v)) } }
-                    )
-                    ToggleRow(
-                        label = "Show RAM",
-                        checked = module.config.showRam,
-                        onCheckedChange = { v -> onMutate { it.copy(config = it.config.copy(showRam = v)) } }
-                    )
-                    ToggleRow(
-                        label = "Show Storage",
-                        checked = module.config.showStorage,
-                        onCheckedChange = { v -> onMutate { it.copy(config = it.config.copy(showStorage = v)) } }
-                    )
-                }
-                ModuleType.APP_FOLDER -> {
-                    OutlinedTextField(
-                        value = module.config.folderName,
-                        onValueChange = { name -> onMutate { it.copy(config = it.config.copy(folderName = name)) } },
-                        label = { Text("Folder Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                else -> Unit
+            when (selectedTab) {
+                CardDesignTab.CONTENT -> ModuleContentTab(
+                    module = module,
+                    accentColor = accentColor,
+                    installedApps = installedApps,
+                    weatherRepository = weatherRepository,
+                    locationResolver = locationResolver,
+                    onMutate = onMutate
+                )
+                CardDesignTab.THEME -> ModuleThemeTab(
+                    module = module,
+                    theme = theme,
+                    onMutate = onMutate,
+                    onShiftZOrder = onShiftZOrder,
+                    onDuplicate = onDuplicate,
+                    onDelete = onDelete,
+                    onApplyStyleToAll = onApplyStyleToAll,
+                    onResetToGlobal = onResetToGlobal
+                )
+                CardDesignTab.TEXT -> ModuleTextTab(
+                    module = module,
+                    theme = theme,
+                    onMutate = onMutate,
+                    onApplyTextToAll = onApplyTextToAll,
+                    onResetToGlobal = onResetToGlobal
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(text = label, color = Color.White, fontSize = 13.sp)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

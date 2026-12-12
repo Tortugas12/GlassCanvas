@@ -1,19 +1,21 @@
 # GlassCanvas
 
-**A pro-grade, customizable interactive live wallpaper studio for Android 13–17 — built around a single 1:1 hardware-accelerated rendering engine (Canvas + AGSL `RuntimeShader` + `RenderEffect` frosted glass), foldable dual-screen layouts, a collapsible floating tool pill, and Figma-style freeform snapping.**
+**A pro-grade, customizable interactive live wallpaper studio for Android 13–17 — built around a single 1:1 hardware-accelerated rendering engine (Canvas + AGSL `RuntimeShader` + per-card `RenderEffect` frosted glass), foldable dual-screen layouts, a streamlined floating toolbar, RainDroid-style card design & media switching, and tap-origin center-zoom detail popups.**
 
 ## Highlights
 
-- **1:1 Full-Screen Live Editor & Collapsible Floating Tool Pill:** The main screen *is* your live edge-to-edge wallpaper canvas. A draggable, edge-snapping **black-with-white-outline** tool button sits at low opacity (~28%) when collapsed so it stays visible over any wallpaper without blocking your art, expanding into an opaque vertical pill whose tools open semi-transparent popups over the live canvas.
-- **Pro Freeform Layout, Resizable Grid & Magnetic Smart Guides:** Drag and resize freely with 8 handles (4 corners + 4 edges with 40dp touch targets), toggleable resizable snap-to-grid (`8dp–32dp`), soft magnetic smart guides (screen & safe-area Top/Center/Bottom × Left/Center/Right, sibling edges/centers, equal gutter spacing, matching width/height), micro-haptics, live `X,Y / W×H` readout, and a selected-module mini-bar (Edit, Z-order, Lock, 1dp Fine Nudge, Duplicate, Delete).
-- **Auto Device, Display & Foldable Detection:** Automatically reads your device model, exact screen resolution(s), density, refresh rate (`Display.Mode`), and foldable/dual-screen hardware. On foldables (such as the Samsung Galaxy Z Fold 7), each preset maintains independent **Compact (Cover)** and **Expanded (Unfolded)** layouts that auto-switch seamlessly on fold/unfold.
-- **Real Frosted Glass & AGSL Procedural Shaders:** Render genuine hardware-accelerated `RenderNode` backdrop blur and crisp 1dp specular glass rims over gallery photos, gradients, or live AGSL shaders (*Aurora Mesh*, *Liquid Glass Flow*, *Starfield Drift*).
-- **Five Interactive v1 Modules:**
-  - **Clock, Date & Live Weather** (Open-Meteo — zero API key required)
-  - **System Stats** (Battery/Wattage/Temp, RAM, Storage, Network/Wi-Fi, Thermal Status)
-  - **Media Player** (Album art, progress, direct on-wallpaper Play/Pause/Prev/Next)
-  - **Notifications** (Priority-sorted unread app badges + translucent swipe-to-dismiss & tap-to-open sheet)
-  - **Quick Dock** (Direct-tap app launchers, web/LAN shortcuts with favicon fetching, and folders)
+- **1:1 Full-Screen Live Editor & Streamlined Floating Toolbar:** The main screen *is* your live edge-to-edge wallpaper canvas. The draggable, edge-snapping **black-with-white-outline** toolbar is the single home for **Add / Remove Cards**, independent **Magnetic Snap ON/OFF**, **Snap to Grid ON/OFF + inline Grid Size (`8 / 16 / 24 / 32 dp`)**, Background, Global Theme, Presets, Undo/Redo, and Apply.
+- **On-Card Edit Button & 3-Tab Card Design Menu:** Every card displays a compact Edit button directly on the canvas that opens a 3-tab **Card Design Menu** (**Content** | **Theme** | **Text**) with per-card font family, text scale, alignment, colors, surface style, opacity, corners, Z-order, lock, duplicate, and delete — plus 1-tap **Apply to All Cards** and **Reset to Global Theme** so every card stays cohesive.
+- **Tap-Origin Center-Zoom Detail Popups:** Tapping any module on the home screen flies and zooms its translucent detail popup from the exact tap coordinates to the center of the screen, and smoothly fades out on dismissal.
+- **Zero-Leak Wallpaper Touch Guard:** Visibility, preview, foreground-overlay, multi-touch, tap-duration, and post-transition settle guards prevent stray touches from leaking through open apps or gestures to the live wallpaper.
+- **Auto Device, Display & Foldable Detection:** Automatically reads your device model, exact screen resolution(s), density, refresh rate (`Display.Mode`), and foldable/dual-screen hardware, maintaining independent **Compact (Cover)** and **Expanded (Unfolded)** layouts per preset.
+- **Real Per-Card Frosted Glass & On-Demand Rendering:** Dedicated per-card `RenderNode` backdrop blur caches eliminate multi-card blur overlap, while on-demand `Choreographer` scheduling avoids 60/120fps battery drain on static wallpapers.
+- **Interactive Modules:**
+  - **Quick Dock, App Folders & Web Shortcuts:** Unified **Apps + Web/Deep-Link Shortcuts + System Utilities** (Flashlight, Wi-Fi/Internet, Bluetooth, Volume/Sound, Settings, Camera, GlassCanvas Editor) manager with real app icons and cached favicons.
+  - **Media Player & RainDroid-Parity Media Hub:** Direct on-wallpaper controls plus a Media Hub app switcher (`InstalledMediaAppScanner` + Manage Sources picker) that pauses the current player, locks control to the newly selected app with a 15-second grace period, and wakes it in the background ready for Play.
+  - **Clock, Date & Live Weather (Open-Meteo):** Searchable Open-Meteo city picker in both the Card Design menu and Weather popup, optional coarse **Use Current Location**, and automatic background refresh (zero API key required).
+  - **System Stats & Battery:** Battery/Wattage/Temp, RAM, Storage, Network/Wi-Fi, and Thermal Status.
+  - **Notifications:** Priority-sorted unread app badges + translucent swipe-to-dismiss & tap-to-open popup.
 - **Presets, Starter Templates & JSON Sharing:** Save multiple presets locally in Room, start from built-in templates, and export/import single-file `.json` presets.
 
 ## Build & Verification

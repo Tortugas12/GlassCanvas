@@ -175,4 +175,95 @@ class EditorViewModelTest {
 
         assertFalse(vm.handleBackPress())
     }
+
+    @Test
+    fun `toggleMagneticSnap and deleteModule update preset state`() = runTest {
+        val vm = createVm(this)
+        val initialMagnetic = vm.state.value.preset.snapSettings.magneticEnabled
+        vm.toggleMagneticSnap()
+        advanceUntilIdle()
+        assertEquals(!initialMagnetic, vm.state.value.preset.snapSettings.magneticEnabled)
+
+        val targetId = vm.state.value.activeModules.first().id
+        val initialCount = vm.state.value.activeModules.size
+        vm.selectModule(targetId)
+        vm.deleteModule(targetId)
+        advanceUntilIdle()
+        assertEquals(initialCount - 1, vm.state.value.activeModules.size)
+        assertNull(vm.state.value.selectedModuleId)
+    }
+
+    @Test
+    fun `applySelectedStyleToAll applySelectedTextToAll and reset to global theme work across modules`() = runTest {
+        val vm = createVm(this)
+        val firstId = vm.state.value.activeModules.first().id
+        vm.selectModule(firstId)
+        vm.mutateSelectedModule { mod ->
+            mod.copy(
+                styleOverride = mod.styleOverride.copy(
+                    customCardStyle = com.glasscanvas.app.domain.model.CardStyle.SOLID_CARD,
+                    customAlpha = 0.72f,
+                    customCornerRadiusDp = 14f,
+                    customAccentArgb = 0xFF34D399L,
+                    customFontFamily = com.glasscanvas.app.domain.model.FontFamilyChoice.MONO,
+                    customFontScale = 1.25f,
+                    textAlign = com.glasscanvas.app.domain.model.TextAlignChoice.CENTER
+                )
+            )
+        }
+        advanceUntilIdle()
+
+        vm.applySelectedStyleToAll()
+        advanceUntilIdle()
+        assertEquals(com.glasscanvas.app.domain.model.CardStyle.SOLID_CARD, vm.state.value.preset.theme.cardStyle)
+        assertEquals(0.72f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+        assertEquals(14f, vm.state.value.preset.theme.cornerRadiusDp, 0.001f)
+        assertEquals(0xFF34D399L, vm.state.value.preset.theme.accentArgb)
+        assertTrue(vm.state.value.activeModules.all { it.styleOverride.customCardStyle == null && it.styleOverride.customAlpha == null })
+
+        vm.applySelectedTextToAll()
+        advanceUntilIdle()
+        assertEquals(com.glasscanvas.app.domain.model.FontFamilyChoice.MONO, vm.state.value.preset.theme.fontFamily)
+        assertEquals(1.25f, vm.state.value.preset.theme.fontScale, 0.001f)
+        assertEquals(com.glasscanvas.app.domain.model.TextAlignChoice.CENTER, vm.state.value.preset.theme.textAlign)
+        assertTrue(vm.state.value.activeModules.all { it.styleOverride.customFontFamily == null && it.styleOverride.textAlign == null })
+
+        vm.mutateSelectedModule { mod ->
+            mod.copy(styleOverride = mod.styleOverride.copy(customAlpha = 0.55f, customTitle = "Custom"))
+        }
+        advanceUntilIdle()
+        assertTrue(EditorCardStyleActions.hasAnyCustomStyleOverrides(vm.state.value.preset))
+
+        vm.resetSelectedToGlobalTheme()
+        advanceUntilIdle()
+        assertEquals(com.glasscanvas.app.domain.model.ModuleStyleOverride(), vm.state.value.selectedModule?.styleOverride)
+
+        vm.mutateSelectedModule { mod ->
+            mod.copy(styleOverride = mod.styleOverride.copy(customCornerRadiusDp = 8f))
+        }
+        advanceUntilIdle()
+        vm.resetAllOverridesToGlobalTheme()
+        advanceUntilIdle()
+        assertFalse(EditorCardStyleActions.hasAnyCustomStyleOverrides(vm.state.value.preset))
+    }
+
+    @Test
+    fun `observeSources syncs preset when repository emits newer updatedAtEpochMs`() = runTest(kotlinx.coroutines.test.UnconfinedTestDispatcher()) {
+        var now = 1_000L
+        val repo = PresetRepository(FakePresetDao(), FakePrefsStore(), clockMs = { now })
+        val vm = EditorViewModel(repo, backgroundScope)
+        vm.observeSources()
+        advanceUntilIdle()
+
+        val current = vm.state.value.preset
+        val updatedModules = current.compactModules.mapIndexed { index, mod ->
+            if (index == 0) mod.copy(config = mod.config.copy(weatherCity = "Tokyo")) else mod
+        }
+        now += 5_000L
+        val externalUpdate = current.copy(compactModules = updatedModules)
+        repo.savePreset(externalUpdate)
+        advanceUntilIdle()
+
+        assertEquals("Tokyo", vm.state.value.preset.compactModules.first().config.weatherCity)
+    }
 }

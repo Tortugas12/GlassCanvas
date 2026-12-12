@@ -5,7 +5,11 @@ import com.glasscanvas.app.data.db.GlassCanvasDatabase
 import com.glasscanvas.app.data.prefs.DeviceDisplayPreferences
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.DeviceDisplayInspector
+import com.glasscanvas.app.data.telemetry.DockIconCache
+import com.glasscanvas.app.data.telemetry.DockUtilityExecutor
 import com.glasscanvas.app.data.telemetry.FaviconFetcher
+import com.glasscanvas.app.data.telemetry.InstalledMediaAppScanner
+import com.glasscanvas.app.data.telemetry.LocationResolver
 import com.glasscanvas.app.data.telemetry.MediaSessionController
 import com.glasscanvas.app.data.telemetry.QuickDockResolver
 import com.glasscanvas.app.data.telemetry.SystemStatsProvider
@@ -46,8 +50,16 @@ class GlassCanvasApp : Application() {
         WeatherRepository()
     }
 
+    val locationResolver: LocationResolver by lazy {
+        LocationResolver(this)
+    }
+
+    val installedMediaAppScanner: InstalledMediaAppScanner by lazy {
+        InstalledMediaAppScanner(this)
+    }
+
     val mediaSessionController: MediaSessionController by lazy {
-        MediaSessionController(this)
+        MediaSessionController(this, applicationScope)
     }
 
     val quickDockResolver: QuickDockResolver by lazy {
@@ -58,13 +70,26 @@ class GlassCanvasApp : Application() {
         FaviconFetcher(this)
     }
 
+    val dockUtilityExecutor: DockUtilityExecutor by lazy {
+        DockUtilityExecutor(this)
+    }
+
+    val dockIconCache: DockIconCache by lazy {
+        DockIconCache(
+            appScope = applicationScope,
+            quickDockResolver = quickDockResolver,
+            faviconFetcher = faviconFetcher
+        )
+    }
+
     val telemetryHub: TelemetryHub by lazy {
         TelemetryHub(
             appScope = applicationScope,
             displayInspector = displayInspector,
             systemStatsProvider = systemStatsProvider,
             weatherRepository = weatherRepository,
-            mediaSessionController = mediaSessionController
+            mediaSessionController = mediaSessionController,
+            presetRepository = presetRepository
         )
     }
 

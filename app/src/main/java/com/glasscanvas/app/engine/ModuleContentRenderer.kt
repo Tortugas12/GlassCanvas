@@ -3,21 +3,30 @@ package com.glasscanvas.app.engine
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
+import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.model.DockItemType
+import com.glasscanvas.app.domain.model.FontFamilyChoice
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.TextAlignChoice
 import com.glasscanvas.app.domain.model.ThemeConfig
+import com.glasscanvas.app.domain.model.UtilityAction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class ModuleContentRenderer {
+class ModuleContentRenderer(
+    private val dockIconCache: DockIconCache? = null
+) {
 
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -37,6 +46,7 @@ class ModuleContentRenderer {
         strokeCap = Paint.Cap.ROUND
     }
     private val tempRect = RectF()
+    private val iconClipPath = Path()
 
     fun drawContent(
         canvas: Canvas,
@@ -47,24 +57,54 @@ class ModuleContentRenderer {
         telemetry: TelemetrySnapshot,
         nowEpochMs: Long
     ) {
-        val primary = theme.textPrimaryArgb.toInt()
-        val secondary = theme.textSecondaryArgb.toInt()
-        val accent = theme.accentArgb.toInt()
-        val scale = theme.fontScale.coerceIn(0.75f, 1.4f)
+        val override = module.styleOverride
+        val primary = (override.customTextPrimaryArgb ?: theme.textPrimaryArgb).toInt()
+        val secondary = (override.customTextSecondaryArgb ?: theme.textSecondaryArgb).toInt()
+        val accent = (override.customAccentArgb ?: theme.accentArgb).toInt()
+        val scale = (override.customFontScale ?: theme.fontScale).coerceIn(0.75f, 1.4f)
+        val fontFamily = override.customFontFamily ?: theme.fontFamily
+        val textAlign = override.textAlign ?: theme.textAlign
+
+        applyFontAndAlignment(fontFamily, textAlign)
 
         canvas.withClip(rect.x, rect.y, rect.right, rect.bottom) {
             when (module.type) {
-                ModuleType.CLOCK -> drawClock(this, module, rect, density, scale, primary, secondary, nowEpochMs)
-                ModuleType.CALENDAR_DATE -> drawCalendar(this, rect, density, scale, primary, accent, nowEpochMs)
-                ModuleType.WEATHER -> drawWeather(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.CLOCK -> drawClock(this, module, rect, density, scale, primary, secondary, textAlign, nowEpochMs)
+                ModuleType.CALENDAR_DATE -> drawCalendar(this, rect, density, scale, primary, accent, textAlign, nowEpochMs)
+                ModuleType.WEATHER -> drawWeather(this, module, rect, density, scale, primary, secondary, accent, textAlign, telemetry)
                 ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent)
-                ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent)
+                ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent, textAlign)
             }
         }
+    }
+
+    private fun applyFontAndAlignment(fontFamily: FontFamilyChoice, alignChoice: TextAlignChoice) {
+        val baseTypeface = when (fontFamily) {
+            FontFamilyChoice.SANS -> Typeface.SANS_SERIF
+            FontFamilyChoice.SERIF -> Typeface.SERIF
+            FontFamilyChoice.MONO -> Typeface.MONOSPACE
+            FontFamilyChoice.ROUNDED -> Typeface.create("sans-serif-rounded", Typeface.NORMAL)
+        }
+        titlePaint.typeface = Typeface.create(baseTypeface, Typeface.BOLD)
+        bodyPaint.typeface = Typeface.create(baseTypeface, Typeface.NORMAL)
+        labelPaint.typeface = Typeface.create(baseTypeface, Typeface.BOLD)
+        val paintAlign = when (alignChoice) {
+            TextAlignChoice.LEFT -> Paint.Align.LEFT
+            TextAlignChoice.CENTER -> Paint.Align.CENTER
+            TextAlignChoice.RIGHT -> Paint.Align.RIGHT
+        }
+        titlePaint.textAlign = paintAlign
+        bodyPaint.textAlign = paintAlign
+    }
+
+    private fun alignedX(rect: CanvasRect, pad: Float, alignChoice: TextAlignChoice): Float = when (alignChoice) {
+        TextAlignChoice.LEFT -> rect.x + pad
+        TextAlignChoice.CENTER -> rect.centerX
+        TextAlignChoice.RIGHT -> rect.right - pad
     }
 
     private fun drawClock(
@@ -75,6 +115,7 @@ class ModuleContentRenderer {
         scale: Float,
         primary: Int,
         secondary: Int,
+        alignChoice: TextAlignChoice,
         nowEpochMs: Long
     ) {
         val pattern = when {
@@ -88,13 +129,14 @@ class ModuleContentRenderer {
         val dateText = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(date)
 
         val pad = 14f * density
+        val x = alignedX(rect, pad, alignChoice)
         titlePaint.color = primary
         titlePaint.textSize = (rect.height * 0.42f * scale).coerceIn(18f * density, 54f * density)
-        canvas.drawText(timeText, rect.x + pad, rect.y + rect.height * 0.54f, titlePaint)
+        canvas.drawText(timeText, x, rect.y + rect.height * 0.54f, titlePaint)
 
         bodyPaint.color = secondary
         bodyPaint.textSize = (13f * density * scale).coerceAtMost(rect.height * 0.22f)
-        canvas.drawText(dateText, rect.x + pad, rect.y + rect.height * 0.80f, bodyPaint)
+        canvas.drawText(dateText, x, rect.y + rect.height * 0.80f, bodyPaint)
     }
 
     private fun drawCalendar(
@@ -104,6 +146,7 @@ class ModuleContentRenderer {
         scale: Float,
         primary: Int,
         accent: Int,
+        alignChoice: TextAlignChoice,
         nowEpochMs: Long
     ) {
         val date = Date(nowEpochMs)
@@ -111,18 +154,19 @@ class ModuleContentRenderer {
         val dayNum = SimpleDateFormat("d", Locale.getDefault()).format(date)
         val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(date)
         val pad = 14f * density
+        val x = alignedX(rect, pad, alignChoice)
 
         bodyPaint.color = accent
         bodyPaint.textSize = 11f * density * scale
-        canvas.drawText(dayName, rect.x + pad, rect.y + pad + 10f * density, bodyPaint)
+        canvas.drawText(dayName, x, rect.y + pad + 10f * density, bodyPaint)
 
         titlePaint.color = primary
         titlePaint.textSize = (rect.height * 0.42f * scale).coerceIn(18f * density, 44f * density)
-        canvas.drawText(dayNum, rect.x + pad, rect.y + rect.height * 0.68f, titlePaint)
+        canvas.drawText(dayNum, x, rect.y + rect.height * 0.68f, titlePaint)
 
         bodyPaint.color = primary
         bodyPaint.textSize = 12f * density * scale
-        canvas.drawText(month, rect.x + pad, rect.bottom - pad * 0.6f, bodyPaint)
+        canvas.drawText(month, x, rect.bottom - pad * 0.6f, bodyPaint)
     }
 
     private fun drawWeather(
@@ -134,9 +178,11 @@ class ModuleContentRenderer {
         primary: Int,
         secondary: Int,
         accent: Int,
+        alignChoice: TextAlignChoice,
         telemetry: TelemetrySnapshot
     ) {
         val pad = 14f * density
+        val x = alignedX(rect, pad, alignChoice)
         val snap = telemetry.weather.snapshot
         val tempLabel = if (snap != null) {
             val unit = if (snap.useFahrenheit || module.config.useFahrenheit) "°F" else "°C"
@@ -144,20 +190,28 @@ class ModuleContentRenderer {
         } else {
             "--°"
         }
-        val condLabel = snap?.condition?.label ?: if (telemetry.weather.isLoading) "Loading..." else "Tap for forecast"
-        val locLabel = snap?.locationName ?: module.config.weatherCity.ifBlank { "Weather" }
+        val condLabel = snap?.condition?.label ?: if (telemetry.weather.isLoading) {
+            "Loading..."
+        } else if (module.config.weatherCity.isBlank() && module.config.weatherLat == null) {
+            "Tap to set city"
+        } else {
+            "Tap for forecast"
+        }
+        val locLabel = module.styleOverride.customTitle?.takeIf { it.isNotBlank() }
+            ?: snap?.locationName
+            ?: module.config.weatherCity.ifBlank { "Weather" }
 
         bodyPaint.color = accent
         bodyPaint.textSize = 11f * density * scale
-        canvas.drawText(truncate(locLabel, 18), rect.x + pad, rect.y + pad + 9f * density, bodyPaint)
+        canvas.drawText(truncate(locLabel, 18), x, rect.y + pad + 9f * density, bodyPaint)
 
         titlePaint.color = primary
         titlePaint.textSize = (rect.height * 0.34f * scale).coerceIn(16f * density, 38f * density)
-        canvas.drawText(tempLabel, rect.x + pad, rect.y + rect.height * 0.62f, titlePaint)
+        canvas.drawText(tempLabel, x, rect.y + rect.height * 0.62f, titlePaint)
 
         bodyPaint.color = secondary
         bodyPaint.textSize = 12f * density * scale
-        canvas.drawText(truncate(condLabel, 20), rect.x + pad, rect.bottom - pad * 0.7f, bodyPaint)
+        canvas.drawText(truncate(condLabel, 20), x, rect.bottom - pad * 0.7f, bodyPaint)
     }
 
     private fun drawSystemStats(
@@ -173,6 +227,7 @@ class ModuleContentRenderer {
     ) {
         val stats = telemetry.systemStats
         val pad = 12f * density
+        bodyPaint.textAlign = Paint.Align.LEFT
         val rows = buildList {
             add("BAT" to (stats.batteryPercent / 100f))
             if (module.config.showRam) add("RAM" to (stats.ramUsedPercent / 100f))
@@ -221,6 +276,8 @@ class ModuleContentRenderer {
         telemetry: TelemetrySnapshot
     ) {
         val stats = telemetry.systemStats
+        titlePaint.textAlign = Paint.Align.LEFT
+        bodyPaint.textAlign = Paint.Align.LEFT
         val radius = (min(rect.width, rect.height) * 0.28f).coerceAtLeast(14f * density)
         val cx = rect.x + radius + 16f * density
         val cy = rect.centerY
@@ -260,6 +317,8 @@ class ModuleContentRenderer {
         telemetry: TelemetrySnapshot
     ) {
         val media = telemetry.media
+        titlePaint.textAlign = Paint.Align.LEFT
+        bodyPaint.textAlign = Paint.Align.LEFT
         val pad = 12f * density
         val artSize = (min(rect.height - pad * 2f, rect.width * 0.26f)).coerceAtLeast(24f * density)
         tempRect.set(rect.x + pad, rect.y + (rect.height - artSize) / 2f, rect.x + pad + artSize, rect.y + (rect.height + artSize) / 2f)
@@ -291,7 +350,7 @@ class ModuleContentRenderer {
             } else {
                 Color.argb(46, 255, 255, 255)
             }
-            val r = min(box.width, box.height) * 0.36f
+            val r = min(box.width, box.height) * 0.5f
             canvas.drawCircle(box.centerX, box.centerY, r, fillPaint)
             val glyph = when (action) {
                 MediaControlAction.PREVIOUS -> "<<"
@@ -314,10 +373,13 @@ class ModuleContentRenderer {
         telemetry: TelemetrySnapshot
     ) {
         val pad = 12f * density
+        titlePaint.textAlign = Paint.Align.LEFT
+        bodyPaint.textAlign = Paint.Align.LEFT
         bodyPaint.color = accent
         bodyPaint.textSize = 11f * density * scale
         val total = telemetry.notifications.sumOf { it.count }
-        canvas.drawText("NOTIFICATIONS ($total)", rect.x + pad, rect.y + pad + 9f * density, bodyPaint)
+        val header = module.styleOverride.customTitle?.takeIf { it.isNotBlank() } ?: "NOTIFICATIONS"
+        canvas.drawText("$header ($total)", rect.x + pad, rect.y + pad + 9f * density, bodyPaint)
 
         val groups = telemetry.notifications.take(module.config.maxNotificationItems.coerceIn(1, 6))
         if (groups.isEmpty()) {
@@ -357,7 +419,9 @@ class ModuleContentRenderer {
         if (items.isEmpty()) {
             labelPaint.color = primary
             labelPaint.textSize = 12f * density * scale
-            canvas.drawText("Quick Dock", rect.centerX, rect.centerY + 4f * density, labelPaint)
+            val emptyTitle = module.styleOverride.customTitle?.takeIf { it.isNotBlank() }
+                ?: module.config.title.ifBlank { "Quick Dock" }
+            canvas.drawText(emptyTitle, rect.centerX, rect.centerY + 4f * density, labelPaint)
             return
         }
         val slots = WallpaperHitTester.dockSlotRects(rect, items.size)
@@ -366,11 +430,37 @@ class ModuleContentRenderer {
         slots.forEachIndexed { idx, box ->
             val item = items[idx]
             val r = (min(box.width, box.height) * 0.30f).coerceAtLeast(10f * density)
-            fillPaint.color = Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent))
-            canvas.drawCircle(box.centerX, box.centerY - 4f * density, r, fillPaint)
-            val initials = item.label.trim().take(2).uppercase(Locale.getDefault()).ifBlank { "?" }
-            canvas.drawText(initials, box.centerX, box.centerY, labelPaint)
+            val cy = box.centerY - 4f * density
+            val iconBmp = dockIconCache?.getOrLoadIcon(item)
+            if (iconBmp != null && !iconBmp.isRecycled) {
+                tempRect.set(box.centerX - r, cy - r, box.centerX + r, cy + r)
+                iconClipPath.reset()
+                iconClipPath.addRoundRect(tempRect, r * 0.45f, r * 0.45f, Path.Direction.CW)
+                canvas.withSave {
+                    clipPath(iconClipPath)
+                    drawBitmap(iconBmp, null, tempRect, null)
+                }
+            } else if (item.itemType == DockItemType.UTILITY && item.utilityAction != null) {
+                fillPaint.color = Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent))
+                canvas.drawCircle(box.centerX, cy, r, fillPaint)
+                canvas.drawText(utilityGlyph(item.utilityAction), box.centerX, cy + 4f * density, labelPaint)
+            } else {
+                fillPaint.color = Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent))
+                canvas.drawCircle(box.centerX, cy, r, fillPaint)
+                val initials = item.label.trim().take(2).uppercase(Locale.getDefault()).ifBlank { "?" }
+                canvas.drawText(initials, box.centerX, cy + 4f * density, labelPaint)
+            }
         }
+    }
+
+    private fun utilityGlyph(action: UtilityAction): String = when (action) {
+        UtilityAction.FLASHLIGHT -> "⚡"
+        UtilityAction.WIFI_PANEL -> "◈"
+        UtilityAction.BLUETOOTH_SETTINGS -> "ᛒ"
+        UtilityAction.VOLUME_PANEL -> "♪"
+        UtilityAction.SYSTEM_SETTINGS -> "⚙"
+        UtilityAction.CAMERA -> "◉"
+        UtilityAction.GLASS_EDITOR -> "✎"
     }
 
     private fun drawAppFolder(
@@ -381,16 +471,20 @@ class ModuleContentRenderer {
         scale: Float,
         primary: Int,
         secondary: Int,
-        accent: Int
+        accent: Int,
+        alignChoice: TextAlignChoice
     ) {
         val pad = 12f * density
+        val x = alignedX(rect, pad, alignChoice)
+        val folderTitle = module.styleOverride.customTitle?.takeIf { it.isNotBlank() }
+            ?: module.config.folderName.ifBlank { "Folder" }
         titlePaint.color = primary
         titlePaint.textSize = 13f * density * scale
-        canvas.drawText(truncate(module.config.folderName.ifBlank { "Folder" }, 18), rect.x + pad, rect.y + pad + 11f * density, titlePaint)
+        canvas.drawText(truncate(folderTitle, 18), x, rect.y + pad + 11f * density, titlePaint)
 
         bodyPaint.color = secondary
         bodyPaint.textSize = 11f * density * scale
-        canvas.drawText("${module.config.items.size} items • Tap to open", rect.x + pad, rect.bottom - pad * 0.7f, bodyPaint)
+        canvas.drawText("${module.config.items.size} items • Tap to open", x, rect.bottom - pad * 0.7f, bodyPaint)
 
         fillPaint.color = Color.argb(85, Color.red(accent), Color.green(accent), Color.blue(accent))
         canvas.drawCircle(rect.right - 22f * density, rect.y + 22f * density, 8f * density, fillPaint)

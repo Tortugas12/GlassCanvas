@@ -2,17 +2,18 @@ package com.glasscanvas.app.engine
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
-import androidx.core.net.toUri
 import com.glasscanvas.app.GlassCanvasApp
-import com.glasscanvas.app.data.telemetry.QuickDockResolver
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.ProfileClassifier
+import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
@@ -26,21 +27,91 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+object WallpaperTouchGuard {
+    const val VISIBILITY_SETTLE_WINDOW_MS = 350L
+    const val MAX_TAP_DURATION_MS = 450L
+
+    fun shouldAcceptTouchEvent(
+        isVisible: Boolean,
+        isPreview: Boolean,
+        hasActiveOverlay: Boolean,
+        nowUptimeMs: Long,
+        lastVisibleUptimeMs: Long,
+        pointerCount: Int
+    ): Boolean {
+        if (!isVisible || isPreview || hasActiveOverlay) return false
+        if (pointerCount != 1) return false
+        if (nowUptimeMs - lastVisibleUptimeMs < VISIBILITY_SETTLE_WINDOW_MS) return false
+        return true
+    }
+
+    fun shouldAcceptTapUp(
+        isVisible: Boolean,
+        isPreview: Boolean,
+        hasActiveOverlay: Boolean,
+        nowUptimeMs: Long,
+        lastVisibleUptimeMs: Long,
+        pointerCount: Int,
+        downTimeMs: Long,
+        upTimeMs: Long,
+        distancePx: Float,
+        touchSlopPx: Float
+    ): Boolean {
+        if (!shouldAcceptTouchEvent(
+                isVisible = isVisible,
+                isPreview = isPreview,
+                hasActiveOverlay = hasActiveOverlay,
+                nowUptimeMs = nowUptimeMs,
+                lastVisibleUptimeMs = lastVisibleUptimeMs,
+                pointerCount = pointerCount
+            )
+        ) {
+            return false
+        }
+        val durationMs = upTimeMs - downTimeMs
+        if (durationMs < 0L || durationMs > MAX_TAP_DURATION_MS) return false
+        if (distancePx > touchSlopPx) return false
+        return true
+    }
+
+    fun shouldRunContinuousLoop(
+        bgType: BackgroundType,
+        hasRipple: Boolean
+    ): Boolean {
+        if (hasRipple) return true
+        return when (bgType) {
+            BackgroundType.AURORA_SHADER,
+            BackgroundType.LIQUID_GLASS,
+            BackgroundType.MESH_GRADIENT -> true
+            BackgroundType.SOLID_COLOR,
+            BackgroundType.CUSTOM_IMAGE -> false
+        }
+    }
+}
+
 class GlassWallpaperService : WallpaperService() {
 
     override fun onCreateEngine(): Engine = GlassEngine()
 
     inner class GlassEngine : Engine(), Choreographer.FrameCallback {
         private val app: GlassCanvasApp by lazy { applicationContext as GlassCanvasApp }
-        private val renderer by lazy { CanvasSceneRenderer(applicationContext) }
+        private val renderer by lazy { CanvasSceneRenderer(applicationContext, app.dockIconCache) }
         private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
         private val touchSlopPx by lazy { ViewConfiguration.get(applicationContext).scaledTouchSlop.toFloat() }
+        private val clockHandler = Handler(Looper.getMainLooper())
+        private val clockTickRunnable = Runnable {
+            if (isVisible && !isRunningLoop) {
+                drawFrame(currentTimeSec())
+                scheduleNextClockTickIfNeeded()
+            }
+        }
 
         private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var stateJob: Job? = null
         private var isVisible = false
         private var isRunningLoop = false
         private var telemetryStarted = false
+        private var lastVisibleUptimeMs = 0L
 
         private var currentPreset: PresetConfig = BuiltInTemplates.defaultPreset()
         private var currentTelemetry: TelemetrySnapshot = TelemetrySnapshot()
@@ -74,6 +145,7 @@ class GlassWallpaperService : WallpaperService() {
                 app.displayInspector.recordSurfaceObservation(width, height, density, refreshHz)
             }
             drawFrame(currentTimeSec())
+            updateFrameLoopState()
         }
 
         override fun onOffsetsChanged(
@@ -91,14 +163,18 @@ class GlassWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             isVisible = visible
+            isPotentialTap = false
             if (visible) {
+                lastVisibleUptimeMs = SystemClock.uptimeMillis()
                 if (!telemetryStarted) {
                     app.telemetryHub.start()
                     telemetryStarted = true
                 }
-                startFrameLoop()
+                drawFrame(currentTimeSec())
+                updateFrameLoopState()
             } else {
                 stopFrameLoop()
+                stopClockTicks()
                 if (telemetryStarted) {
                     app.telemetryHub.stop()
                     telemetryStarted = false
@@ -107,11 +183,30 @@ class GlassWallpaperService : WallpaperService() {
         }
 
         override fun onTouchEvent(event: MotionEvent) {
+            val nowUptimeMs = SystemClock.uptimeMillis()
+            val hasOverlay = ForegroundOverlayTracker.hasActiveOverlay()
+            if (!WallpaperTouchGuard.shouldAcceptTouchEvent(
+                    isVisible = isVisible,
+                    isPreview = isPreview,
+                    hasActiveOverlay = hasOverlay,
+                    nowUptimeMs = nowUptimeMs,
+                    lastVisibleUptimeMs = lastVisibleUptimeMs,
+                    pointerCount = event.pointerCount
+                )
+            ) {
+                isPotentialTap = false
+                super.onTouchEvent(event)
+                return
+            }
+
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y
                     isPotentialTap = true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    isPotentialTap = false
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (isPotentialTap && hypot(event.x - downX, event.y - downY) > touchSlopPx) {
@@ -121,7 +216,22 @@ class GlassWallpaperService : WallpaperService() {
                 MotionEvent.ACTION_UP -> {
                     if (isPotentialTap) {
                         isPotentialTap = false
-                        handleTap(event.x, event.y)
+                        val dist = hypot(event.x - downX, event.y - downY)
+                        if (WallpaperTouchGuard.shouldAcceptTapUp(
+                                isVisible = isVisible,
+                                isPreview = isPreview,
+                                hasActiveOverlay = hasOverlay,
+                                nowUptimeMs = nowUptimeMs,
+                                lastVisibleUptimeMs = lastVisibleUptimeMs,
+                                pointerCount = event.pointerCount,
+                                downTimeMs = event.downTime,
+                                upTimeMs = event.eventTime,
+                                distancePx = dist,
+                                touchSlopPx = touchSlopPx
+                            )
+                        ) {
+                            handleTap(event.x, event.y)
+                        }
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> isPotentialTap = false
@@ -131,6 +241,7 @@ class GlassWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             stopFrameLoop()
+            stopClockTicks()
             if (telemetryStarted) {
                 app.telemetryHub.stop()
                 telemetryStarted = false
@@ -143,7 +254,12 @@ class GlassWallpaperService : WallpaperService() {
         override fun doFrame(frameTimeNanos: Long) {
             if (!isVisible || !isRunningLoop) return
             drawFrame(currentTimeSec())
-            Choreographer.getInstance().postFrameCallback(this)
+            if (WallpaperTouchGuard.shouldRunContinuousLoop(currentPreset.background.type, activeRipple != null)) {
+                Choreographer.getInstance().postFrameCallback(this)
+            } else {
+                stopFrameLoop()
+                scheduleNextClockTickIfNeeded()
+            }
         }
 
         private fun startObservingState() {
@@ -153,7 +269,10 @@ class GlassWallpaperService : WallpaperService() {
                     app.presetRepository.activePresetFlow.collect { preset ->
                         if (preset != null) {
                             currentPreset = preset
-                            if (isVisible) drawFrame(currentTimeSec())
+                            if (isVisible) {
+                                drawFrame(currentTimeSec())
+                                updateFrameLoopState()
+                            }
                         }
                     }
                 }
@@ -163,6 +282,26 @@ class GlassWallpaperService : WallpaperService() {
                         if (isVisible) drawFrame(currentTimeSec())
                     }
                 }
+                launch {
+                    app.dockIconCache.versionFlow.collect {
+                        if (isVisible) drawFrame(currentTimeSec())
+                    }
+                }
+            }
+        }
+
+        private fun updateFrameLoopState() {
+            if (!isVisible) {
+                stopFrameLoop()
+                stopClockTicks()
+                return
+            }
+            if (WallpaperTouchGuard.shouldRunContinuousLoop(currentPreset.background.type, activeRipple != null)) {
+                stopClockTicks()
+                startFrameLoop()
+            } else {
+                stopFrameLoop()
+                scheduleNextClockTickIfNeeded()
             }
         }
 
@@ -176,6 +315,30 @@ class GlassWallpaperService : WallpaperService() {
             if (!isRunningLoop) return
             isRunningLoop = false
             Choreographer.getInstance().removeFrameCallback(this)
+        }
+
+        private fun scheduleNextClockTickIfNeeded() {
+            stopClockTicks()
+            if (!isVisible) return
+            val isLocked = keyguardManager?.isKeyguardLocked == true
+            val visibleClocks = WallpaperHitTester.filterVisibleModules(
+                modules = currentPreset.modulesFor(currentProfile),
+                isLockScreen = isLocked
+            ).filter { it.type == ModuleType.CLOCK }
+            if (visibleClocks.isEmpty()) return
+
+            val showSeconds = visibleClocks.any { it.config.showSeconds }
+            val nowMs = System.currentTimeMillis()
+            val delayMs = if (showSeconds) {
+                (1_000L - (nowMs % 1_000L)).coerceIn(50L, 1_000L)
+            } else {
+                (60_000L - (nowMs % 60_000L)).coerceIn(100L, 60_000L)
+            }
+            clockHandler.postDelayed(clockTickRunnable, delayMs)
+        }
+
+        private fun stopClockTicks() {
+            clockHandler.removeCallbacks(clockTickRunnable)
         }
 
         private fun drawFrame(timeSec: Float) {
@@ -227,10 +390,11 @@ class GlassWallpaperService : WallpaperService() {
             ) ?: return
 
             activeRipple = TouchRippleState(x = x, y = y, startTimeSec = currentTimeSec())
+            updateFrameLoopState()
             when (target) {
                 is WallpaperTapTarget.MediaControl -> handleMediaControl(target.action)
                 is WallpaperTapTarget.DockSlot -> launchDockItem(target.item)
-                is WallpaperTapTarget.ModuleBody -> handleModuleTap(target)
+                is WallpaperTapTarget.ModuleBody -> handleModuleTap(target, x, y)
             }
         }
 
@@ -243,25 +407,20 @@ class GlassWallpaperService : WallpaperService() {
         }
 
         private fun launchDockItem(item: DockItem) {
-            val pkg = item.packageName?.takeIf { it.isNotBlank() }
-            if (pkg != null) {
-                app.quickDockResolver.buildLaunchIntent(pkg)?.let { intent ->
-                    BalLaunchHelper.startActivitySafely(applicationContext, intent)
-                }
-                return
-            }
-            val url = item.url?.let { QuickDockResolver.normalizeWebUrl(it) } ?: return
-            val viewIntent = Intent(Intent.ACTION_VIEW, url.toUri())
-            BalLaunchHelper.startActivitySafely(applicationContext, viewIntent)
+            app.quickDockResolver.launchDockItem(applicationContext, item, app.dockUtilityExecutor)
         }
 
-        private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody) {
+        private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody, tapX: Float, tapY: Float) {
             val module = target.module
+            val originX = if (surfaceWidth > 0) (tapX / surfaceWidth.toFloat()).coerceIn(0f, 1f) else 0.5f
+            val originY = if (surfaceHeight > 0) (tapY / surfaceHeight.toFloat()).coerceIn(0f, 1f) else 0.5f
             val intent = Intent().apply {
                 setClassName(packageName, sheetClassNameFor(module.type))
                 addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 putExtra(EXTRA_MODULE_ID, module.id)
                 putExtra(EXTRA_PROFILE, currentProfile.name)
+                putExtra(EXTRA_ORIGIN_X, originX)
+                putExtra(EXTRA_ORIGIN_Y, originY)
             }
             BalLaunchHelper.startActivitySafely(applicationContext, intent)
         }
@@ -272,6 +431,8 @@ class GlassWallpaperService : WallpaperService() {
     companion object {
         const val EXTRA_MODULE_ID = "extra_module_id"
         const val EXTRA_PROFILE = "extra_profile"
+        const val EXTRA_ORIGIN_X = "extra_origin_x"
+        const val EXTRA_ORIGIN_Y = "extra_origin_y"
         const val SHEET_NOTIFICATIONS = "com.glasscanvas.app.ui.sheets.NotificationsSheetActivity"
         const val SHEET_FOLDER = "com.glasscanvas.app.ui.sheets.FolderSheetActivity"
         const val SHEET_WEATHER = "com.glasscanvas.app.ui.sheets.WeatherForecastSheetActivity"

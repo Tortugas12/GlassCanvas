@@ -39,6 +39,8 @@ import com.glasscanvas.app.data.telemetry.NotificationItem
 import com.glasscanvas.app.data.telemetry.NotificationStore
 import com.glasscanvas.app.domain.model.ThemeConfig
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
+import com.glasscanvas.app.engine.GlassWallpaperService
 import com.glasscanvas.app.ui.editor.ApplyWallpaperHelper
 
 object NotificationSheetReducer {
@@ -49,9 +51,22 @@ object NotificationSheetReducer {
 class NotificationsSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
 
+    override fun onStart() {
+        super.onStart()
+        ForegroundOverlayTracker.onOverlayStarted()
+    }
+
+    override fun onStop() {
+        ForegroundOverlayTracker.onOverlayStopped()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
+        val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
@@ -62,7 +77,9 @@ class NotificationsSheetActivity : ComponentActivity() {
             TranslucentSheetScaffold(
                 title = "Notifications",
                 theme = theme,
-                onDismiss = { finish() },
+                onDismiss = { finishWithoutWindowTransition() },
+                originXFraction = originX,
+                originYFraction = originY,
                 headerActionLabel = if (groups.isNotEmpty()) "Clear All" else null,
                 onHeaderAction = { NotificationStore.clearAll() }
             ) {

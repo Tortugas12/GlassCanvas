@@ -12,6 +12,7 @@ import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.core.net.toUri
+import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.BackgroundType
@@ -41,10 +42,13 @@ data class RenderSceneParams(
     val ripple: TouchRippleState? = null
 )
 
-class CanvasSceneRenderer(private val context: Context? = null) {
+class CanvasSceneRenderer(
+    private val context: Context? = null,
+    dockIconCache: DockIconCache? = null
+) {
 
     private val cardRenderer = GlassCardRenderer()
-    private val contentRenderer = ModuleContentRenderer()
+    private val contentRenderer = ModuleContentRenderer(dockIconCache)
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -56,7 +60,9 @@ class CanvasSceneRenderer(private val context: Context? = null) {
     private var cachedProgram: ShaderProgram? = null
     private var cachedShader: RuntimeShader? = null
     private var cachedImageUri: String? = null
+    private var cachedImageBucket: Int = -1
     private var cachedImageBitmap: Bitmap? = null
+    private val activeModuleIds = HashSet<String>()
     private val dstRect = RectF()
 
     fun render(canvas: Canvas, params: RenderSceneParams) {
@@ -80,7 +86,9 @@ class CanvasSceneRenderer(private val context: Context? = null) {
             modules = params.preset.modulesFor(params.profile),
             isLockScreen = params.isLockScreen
         )
+        activeModuleIds.clear()
         for (module in modules) {
+            activeModuleIds.add(module.id)
             val rect = module.bounds.toCanvasRect(w.toFloat(), h.toFloat())
             cardRenderer.drawCard(
                 canvas = canvas,
@@ -91,7 +99,8 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                 density = params.density,
                 theme = params.preset.theme,
                 override = module.styleOverride,
-                backdropNode = activeBackdropNode
+                backdropNode = activeBackdropNode,
+                moduleId = module.id
             )
             contentRenderer.drawContent(
                 canvas = canvas,
@@ -103,6 +112,7 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                 nowEpochMs = params.nowEpochMs
             )
         }
+        cardRenderer.pruneNodes(activeModuleIds)
 
         params.ripple?.let { drawRipple(canvas, it, params.timeSec, params.density, params.preset.theme.accentArgb.toInt()) }
     }
@@ -123,7 +133,11 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                 canvas.drawRect(0f, 0f, width, height, bgPaint)
             }
             BackgroundType.CUSTOM_IMAGE -> {
-                val bmp = resolveImageBitmap(config.imageUri)
+                val bmp = resolveImageBitmap(
+                    uriString = config.imageUri,
+                    targetW = width.roundToInt().coerceAtLeast(1),
+                    targetH = height.roundToInt().coerceAtLeast(1)
+                )
                 if (bmp != null && !bmp.isRecycled) {
                     drawCenterCropBitmap(canvas, bmp, width, height)
                 } else {
@@ -193,16 +207,41 @@ class CanvasSceneRenderer(private val context: Context? = null) {
         canvas.drawRect(0f, 0f, width, height, bgPaint)
     }
 
-    private fun resolveImageBitmap(uriString: String?): Bitmap? {
+    private fun resolveImageBitmap(uriString: String?, targetW: Int, targetH: Int): Bitmap? {
         val ctx = context ?: return null
         if (uriString.isNullOrBlank()) return null
-        if (cachedImageUri == uriString && cachedImageBitmap?.isRecycled == false) {
+        val targetBucket = ((max(targetW, targetH).coerceAtLeast(1) + 127) / 128) * 128
+        if (cachedImageUri == uriString &&
+            cachedImageBucket == targetBucket &&
+            cachedImageBitmap?.isRecycled == false
+        ) {
             return cachedImageBitmap
         }
         cachedImageUri = uriString
+        cachedImageBucket = targetBucket
         cachedImageBitmap = runCatching {
-            ctx.contentResolver.openInputStream(uriString.toUri())?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+            val uri = uriString.toUri()
+            val boundsOpts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                return@runCatching null
+            }
+            val sampleSize = calculateInSampleSize(
+                srcWidth = boundsOpts.outWidth,
+                srcHeight = boundsOpts.outHeight,
+                reqWidth = targetW,
+                reqHeight = targetH
+            )
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
             }
         }.getOrNull()
         return cachedImageBitmap
@@ -237,5 +276,28 @@ class CanvasSceneRenderer(private val context: Context? = null) {
 
     companion object {
         const val RIPPLE_DURATION_SEC = 0.45f
+        private const val MAX_DECODED_DIMENSION_PX = 4096
+
+        internal fun calculateInSampleSize(
+            srcWidth: Int,
+            srcHeight: Int,
+            reqWidth: Int,
+            reqHeight: Int,
+            maxDimension: Int = MAX_DECODED_DIMENSION_PX
+        ): Int {
+            if (srcWidth <= 0 || srcHeight <= 0) return 1
+            val safeReqW = reqWidth.coerceAtLeast(1)
+            val safeReqH = reqHeight.coerceAtLeast(1)
+            var sampleSize = 1
+            while ((srcWidth / (sampleSize * 2)) >= safeReqW &&
+                (srcHeight / (sampleSize * 2)) >= safeReqH
+            ) {
+                sampleSize *= 2
+            }
+            while (max(srcWidth, srcHeight) / sampleSize > maxDimension) {
+                sampleSize *= 2
+            }
+            return sampleSize
+        }
     }
 }

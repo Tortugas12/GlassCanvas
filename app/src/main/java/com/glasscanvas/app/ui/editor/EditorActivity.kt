@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +33,7 @@ import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.domain.layout.ProfileClassifier
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.ScreenProfile
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -107,6 +109,7 @@ class EditorActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 EditorScreen(
+                    app = app,
                     viewModel = viewModel,
                     onPickPhoto = {
                         photoPickerLauncher.launch(
@@ -140,17 +143,20 @@ class EditorActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        ForegroundOverlayTracker.onOverlayStarted()
         app.telemetryHub.start()
     }
 
     override fun onStop() {
         app.telemetryHub.stop()
+        ForegroundOverlayTracker.onOverlayStopped()
         super.onStop()
     }
 }
 
 @Composable
 private fun EditorScreen(
+    app: GlassCanvasApp,
     viewModel: EditorViewModel,
     onPickPhoto: () -> Unit,
     onImportJson: () -> Unit,
@@ -160,6 +166,7 @@ private fun EditorScreen(
     onExit: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val installedApps = remember { app.quickDockResolver.listLaunchableApps() }
 
     BackHandler(enabled = true) {
         if (!viewModel.handleBackPress()) {
@@ -185,34 +192,23 @@ private fun EditorScreen(
         SelectionOverlay(
             state = state,
             onSelectModule = viewModel::selectModule,
+            onEditModule = { id ->
+                viewModel.selectModule(id)
+                viewModel.openPopup(ActivePopup.MODULE_EDITOR)
+            },
             onBeginGesture = viewModel::beginGesture,
             onDragSelected = viewModel::dragSelected,
             onResizeSelected = viewModel::resizeSelected,
             onEndGesture = viewModel::endGesture
         )
 
-        val selected = state.selectedModule
-        if (selected != null && state.activePopup == null) {
-            SelectedModuleMiniBar(
-                module = selected,
-                onEdit = { viewModel.openPopup(ActivePopup.MODULE_EDITOR) },
-                onBringForward = { viewModel.shiftSelectedZOrder(bringForward = true) },
-                onSendBackward = { viewModel.shiftSelectedZOrder(bringForward = false) },
-                onToggleLock = { viewModel.mutateSelectedModule { it.copy(locked = !it.locked) } },
-                onNudge = viewModel::nudgeSelected,
-                onDuplicate = viewModel::duplicateSelected,
-                onDelete = viewModel::deleteSelected,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 36.dp)
-            )
-        }
-
         FloatingToolPill(
             state = state,
             onExpandedChange = viewModel::setToolPillExpanded,
             onOpenPopup = viewModel::openPopup,
+            onToggleMagnetic = viewModel::toggleMagneticSnap,
             onToggleGrid = viewModel::toggleGridSnap,
+            onSetGridStepDp = viewModel::setGridStepDp,
             onToggleGuides = viewModel::toggleSafeAreaGuides,
             onUndo = viewModel::undo,
             onRedo = viewModel::redo,
@@ -227,9 +223,12 @@ private fun EditorScreen(
             onApplyWallpaper = onApplyWallpaper
         )
 
+        val selected = state.selectedModule
         when (state.activePopup) {
             ActivePopup.ADD_MODULE -> AddModulePopup(
+                activeModules = state.activeModules,
                 onAddModule = viewModel::addModule,
+                onRemoveModule = viewModel::deleteModule,
                 onDismiss = { viewModel.openPopup(null) },
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -242,9 +241,9 @@ private fun EditorScreen(
             )
             ActivePopup.THEME -> ThemePopup(
                 theme = state.preset.theme,
-                snapSettings = state.preset.snapSettings,
+                hasCustomCardOverrides = EditorCardStyleActions.hasAnyCustomStyleOverrides(state.preset),
                 onUpdateTheme = viewModel::updateTheme,
-                onSetGridStepDp = viewModel::setGridStepDp,
+                onResetAllCardsToGlobal = viewModel::resetAllOverridesToGlobalTheme,
                 onDismiss = { viewModel.openPopup(null) },
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -262,7 +261,17 @@ private fun EditorScreen(
             ActivePopup.MODULE_EDITOR -> selected?.let { mod ->
                 ModuleEditorPopup(
                     module = mod,
+                    theme = state.preset.theme,
+                    installedApps = installedApps,
+                    weatherRepository = app.weatherRepository,
+                    locationResolver = app.locationResolver,
                     onMutate = viewModel::mutateSelectedModule,
+                    onShiftZOrder = viewModel::shiftSelectedZOrder,
+                    onDuplicate = viewModel::duplicateSelected,
+                    onDelete = viewModel::deleteSelected,
+                    onApplyStyleToAll = viewModel::applySelectedStyleToAll,
+                    onApplyTextToAll = viewModel::applySelectedTextToAll,
+                    onResetToGlobal = viewModel::resetSelectedToGlobalTheme,
                     onDismiss = { viewModel.openPopup(null) },
                     modifier = Modifier.align(Alignment.Center)
                 )

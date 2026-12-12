@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 
 @Composable
@@ -31,8 +34,9 @@ fun GlassPopupContainer(
 ) {
     Column(
         modifier = modifier
-            .fillMaxWidth(0.90f)
-            .background(Color(0xD60A0F18), RoundedCornerShape(22.dp))
+            .fillMaxWidth(0.92f)
+            .heightIn(max = 620.dp)
+            .background(Color(0xE00A0F18), RoundedCornerShape(22.dp))
             .border(1.dp, Color.White, RoundedCornerShape(22.dp))
             .padding(16.dp)
     ) {
@@ -56,7 +60,9 @@ fun GlassPopupContainer(
 
 @Composable
 fun AddModulePopup(
+    activeModules: List<ModuleInstance>,
     onAddModule: (ModuleType) -> Unit,
+    onRemoveModule: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -72,8 +78,51 @@ fun AddModulePopup(
         ModuleType.WEB_SHORTCUTS to "Web / LAN Shortcuts",
         ModuleType.CALENDAR_DATE to "Calendar Day Card"
     )
-    GlassPopupContainer(title = "Add Module", onDismiss = onDismiss, modifier = modifier) {
+    GlassPopupContainer(title = "Manage Cards", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (activeModules.isNotEmpty()) {
+                Text(
+                    text = "Active Cards (${activeModules.size})",
+                    color = Color(0xCCFFFFFF),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                activeModules.forEach { mod ->
+                    val label = mod.styleOverride.customTitle?.takeIf { it.isNotBlank() }
+                        ?: mod.config.title.takeIf { it.isNotBlank() }
+                        ?: mod.type.name.replace('_', ' ')
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0x18FFFFFF), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { onRemoveModule(mod.id) }) {
+                            Text(text = "×", color = Color(0xFFF87171), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Add Card",
+                color = Color(0xCCFFFFFF),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
             entries.forEach { (type, label) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

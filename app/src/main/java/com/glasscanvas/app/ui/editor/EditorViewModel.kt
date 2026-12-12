@@ -56,7 +56,7 @@ class EditorViewModel(
                             canRedo = false
                         )
                     }
-                } else if (active != null && _state.value.presets.isEmpty()) {
+                } else if (active != null && (_state.value.presets.isEmpty() || active.updatedAtEpochMs > _state.value.preset.updatedAtEpochMs)) {
                     _state.update { it.copy(preset = active) }
                 }
             }
@@ -170,6 +170,7 @@ class EditorViewModel(
             siblings = siblings,
             gridEnabled = snap.gridEnabled,
             gridStepPx = snap.gridStepDp * s.density,
+            magneticEnabled = snap.magneticEnabled,
             thresholdPx = snap.magneticThresholdDp * s.density,
             gutterPx = snap.gutterDp * s.density
         )
@@ -195,6 +196,7 @@ class EditorViewModel(
             siblings = siblings,
             gridEnabled = snap.gridEnabled,
             gridStepPx = snap.gridStepDp * s.density,
+            magneticEnabled = snap.magneticEnabled,
             thresholdPx = snap.magneticThresholdDp * s.density
         )
         applyTransientBounds(mod.id, ModuleBounds.fromCanvasRect(result.rect, s.canvasWidthPx, s.canvasHeightPx), result.guides, result.snappedX || result.snappedY)
@@ -265,11 +267,18 @@ class EditorViewModel(
     }
 
     fun deleteSelected() {
+        val id = _state.value.selectedModuleId ?: return
+        deleteModule(id)
+    }
+
+    fun deleteModule(moduleId: String) {
         val s = _state.value
-        val id = s.selectedModuleId ?: return
-        val remaining = s.activeModules.filterNot { it.id == id }
+        val remaining = s.activeModules.filterNot { it.id == moduleId }
+        if (remaining.size == s.activeModules.size) return
         commitPresetChange(s.preset.withModules(s.activeProfile, remaining))
-        _state.update { it.copy(selectedModuleId = null, activePopup = null) }
+        if (s.selectedModuleId == moduleId) {
+            _state.update { it.copy(selectedModuleId = null, activePopup = null) }
+        }
     }
 
     fun updateTheme(transform: (ThemeConfig) -> ThemeConfig) {
@@ -277,9 +286,42 @@ class EditorViewModel(
         commitPresetChange(current.copy(theme = transform(current.theme)))
     }
 
+    fun applySelectedStyleToAll() {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        commitPresetChange(EditorCardStyleActions.applyCardStyleToAll(s.preset, mod))
+        setStatusBanner("Applied card style to all cards")
+    }
+
+    fun applySelectedTextToAll() {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        commitPresetChange(EditorCardStyleActions.applyCardTextToAll(s.preset, mod))
+        setStatusBanner("Applied text style to all cards")
+    }
+
+    fun resetSelectedToGlobalTheme() {
+        val s = _state.value
+        val id = s.selectedModuleId ?: return
+        commitPresetChange(EditorCardStyleActions.resetCardToGlobalTheme(s.preset, s.activeProfile, id))
+        setStatusBanner("Reset card to global theme")
+    }
+
+    fun resetAllOverridesToGlobalTheme() {
+        val s = _state.value
+        commitPresetChange(EditorCardStyleActions.resetAllCardsToGlobalTheme(s.preset))
+        setStatusBanner("Reset all cards to global theme")
+    }
+
     fun updateBackground(transform: (BackgroundConfig) -> BackgroundConfig) {
         val current = _state.value.preset
         commitPresetChange(current.copy(background = transform(current.background)))
+    }
+
+    fun toggleMagneticSnap() {
+        val current = _state.value.preset
+        val snap = current.snapSettings
+        commitPresetChange(current.copy(snapSettings = snap.copy(magneticEnabled = !snap.magneticEnabled)))
     }
 
     fun toggleGridSnap() {
@@ -385,15 +427,20 @@ class EditorViewModel(
     private fun commitPresetChange(updated: PresetConfig) {
         val current = _state.value.preset
         if (current == updated) return
+        val stamped = if (updated.updatedAtEpochMs > current.updatedAtEpochMs) {
+            updated
+        } else {
+            updated.copy(updatedAtEpochMs = maxOf(current.updatedAtEpochMs + 1L, System.currentTimeMillis()))
+        }
         pushUndo(current)
         _state.update {
             it.copy(
-                preset = updated,
+                preset = stamped,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
         }
-        persistAsync(updated)
+        persistAsync(stamped)
     }
 
     private fun pushUndo(snapshot: PresetConfig) {

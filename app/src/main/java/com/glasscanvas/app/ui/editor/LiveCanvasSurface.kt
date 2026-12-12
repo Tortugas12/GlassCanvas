@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.model.PresetConfig
@@ -17,7 +18,10 @@ import com.glasscanvas.app.engine.CanvasSceneRenderer
 import com.glasscanvas.app.engine.RenderSceneParams
 
 class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallback {
-    private val renderer = CanvasSceneRenderer(context.applicationContext)
+    private val renderer = CanvasSceneRenderer(
+        context = context.applicationContext,
+        dockIconCache = (context.applicationContext as? GlassCanvasApp)?.dockIconCache
+    )
     private var preset: PresetConfig? = null
     private var profile: ScreenProfile = ScreenProfile.COMPACT
     private var telemetry: TelemetrySnapshot = TelemetrySnapshot()

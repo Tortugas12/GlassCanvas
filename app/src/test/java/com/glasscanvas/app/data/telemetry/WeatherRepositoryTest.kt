@@ -163,4 +163,69 @@ class WeatherRepositoryTest {
         )
         assertEquals("/static/icon.png", href)
     }
+
+    @Test
+    fun searchCities_and_fetchForecast_refreshesWhenCoordinatesOrUnitChange() = runTest {
+        val geocodingJson = """
+            {
+              "results": [
+                {
+                  "name": "Seattle",
+                  "latitude": 47.6062,
+                  "longitude": -122.3321,
+                  "country": "United States",
+                  "admin1": "Washington"
+                }
+              ]
+            }
+        """.trimIndent()
+        var now = 1_000_000L
+        val requestedUrls = mutableListOf<String>()
+        val client = object : WeatherHttpClient {
+            override suspend fun get(url: String): WeatherHttpResponse {
+                requestedUrls += url
+                return if (url.contains("geocoding-api.open-meteo.com")) {
+                    WeatherHttpResponse(200, geocodingJson)
+                } else {
+                    WeatherHttpResponse(200, sampleForecastJson)
+                }
+            }
+        }
+        val repo = WeatherRepository(httpClient = client, clockMs = { now })
+
+        val cities = repo.searchCities("Seattle")
+        assertEquals(1, cities.size)
+        val picked = cities.first()
+        assertEquals("Seattle, Washington, United States", picked.displayLabel)
+
+        val first = repo.fetchForecast(
+            latitude = picked.latitude,
+            longitude = picked.longitude,
+            locationName = picked.name,
+            useFahrenheit = false
+        )
+        assertEquals("Seattle", first.snapshot?.locationName)
+        assertFalse(first.snapshot?.useFahrenheit ?: true)
+
+        // Switching unit within cache TTL must still trigger a new forecast request
+        now += 60_000L
+        val fahrenheit = repo.fetchForecast(
+            latitude = picked.latitude,
+            longitude = picked.longitude,
+            locationName = picked.name,
+            useFahrenheit = true
+        )
+        assertTrue(fahrenheit.snapshot?.useFahrenheit ?: false)
+
+        // Switching coordinates within cache TTL must also fetch fresh forecast
+        now += 60_000L
+        val tokyo = repo.fetchForecast(
+            latitude = 35.6762,
+            longitude = 139.6503,
+            locationName = "Tokyo",
+            useFahrenheit = true
+        )
+        assertEquals("Tokyo", tokyo.snapshot?.locationName)
+        assertEquals(4, requestedUrls.size)
+    }
 }
