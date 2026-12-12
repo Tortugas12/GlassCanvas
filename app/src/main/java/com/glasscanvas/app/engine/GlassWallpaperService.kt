@@ -386,13 +386,15 @@ class GlassWallpaperService : WallpaperService() {
 
         private fun handleTap(x: Float, y: Float) {
             val isLocked = keyguardManager?.isKeyguardLocked == true
+            val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 2.5f
             val target = WallpaperHitTester.hitTest(
                 x = x,
                 y = y,
                 canvasW = surfaceWidth.toFloat(),
                 canvasH = surfaceHeight.toFloat(),
                 modules = currentPreset.modulesFor(currentProfile),
-                isLockScreen = isLocked
+                isLockScreen = isLocked,
+                density = density
             ) ?: return
 
             activeRipple = TouchRippleState(x = x, y = y, startTimeSec = currentTimeSec())
@@ -400,6 +402,7 @@ class GlassWallpaperService : WallpaperService() {
             when (target) {
                 is WallpaperTapTarget.MediaControl -> handleMediaControl(target.action)
                 is WallpaperTapTarget.DockSlot -> launchDockItem(target.module, target.item, x, y)
+                is WallpaperTapTarget.DockOverflow -> handleDockOverflowTap(target, x, y)
                 is WallpaperTapTarget.ModuleBody -> handleModuleTap(target, x, y)
             }
         }
@@ -419,6 +422,8 @@ class GlassWallpaperService : WallpaperService() {
                 context = applicationContext,
                 item = item,
                 utilityExecutor = app.dockUtilityExecutor,
+                shizukuBridge = app.shizukuBridge,
+                vpnActive = currentTelemetry.toggleState.vpnActive,
                 moduleId = module.id,
                 profileName = currentProfile.name,
                 originX = originX,
@@ -426,12 +431,28 @@ class GlassWallpaperService : WallpaperService() {
             )
         }
 
-        private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody, tapX: Float, tapY: Float) {
-            val module = target.module
+        private fun handleDockOverflowTap(target: WallpaperTapTarget.DockOverflow, tapX: Float, tapY: Float) {
             val originX = if (surfaceWidth > 0) (tapX / surfaceWidth.toFloat()).coerceIn(0f, 1f) else 0.5f
             val originY = if (surfaceHeight > 0) (tapY / surfaceHeight.toFloat()).coerceIn(0f, 1f) else 0.5f
             val intent = Intent().apply {
-                setClassName(packageName, sheetClassNameFor(module.type))
+                setClassName(packageName, SHEET_FOLDER)
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                putExtra(EXTRA_MODULE_ID, target.module.id)
+                putExtra(EXTRA_PROFILE, currentProfile.name)
+                putExtra(EXTRA_OVERFLOW_START_INDEX, target.startIndex)
+                putExtra(EXTRA_ORIGIN_X, originX)
+                putExtra(EXTRA_ORIGIN_Y, originY)
+            }
+            BalLaunchHelper.startActivitySafely(applicationContext, intent)
+        }
+
+        private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody, tapX: Float, tapY: Float) {
+            val module = target.module
+            val sheetClass = sheetClassNameOrNullFor(module) ?: return
+            val originX = if (surfaceWidth > 0) (tapX / surfaceWidth.toFloat()).coerceIn(0f, 1f) else 0.5f
+            val originY = if (surfaceHeight > 0) (tapY / surfaceHeight.toFloat()).coerceIn(0f, 1f) else 0.5f
+            val intent = Intent().apply {
+                setClassName(packageName, sheetClass)
                 addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 putExtra(EXTRA_MODULE_ID, module.id)
                 putExtra(EXTRA_PROFILE, currentProfile.name)
@@ -448,6 +469,7 @@ class GlassWallpaperService : WallpaperService() {
         const val EXTRA_MODULE_ID = "extra_module_id"
         const val EXTRA_PROFILE = "extra_profile"
         const val EXTRA_DOCK_ITEM_ID = "extra_dock_item_id"
+        const val EXTRA_OVERFLOW_START_INDEX = "extra_overflow_start_index"
         const val EXTRA_ORIGIN_X = "extra_origin_x"
         const val EXTRA_ORIGIN_Y = "extra_origin_y"
         const val SHEET_NOTIFICATIONS = "com.glasscanvas.app.ui.sheets.NotificationsSheetActivity"
@@ -457,6 +479,11 @@ class GlassWallpaperService : WallpaperService() {
         const val SHEET_MEDIA_HUB = "com.glasscanvas.app.ui.sheets.MediaHubSheetActivity"
         const val SHEET_CLOCK_DETAIL = "com.glasscanvas.app.ui.sheets.ClockDetailSheetActivity"
         const val SHEET_NOTES = "com.glasscanvas.app.ui.sheets.NotesSheetActivity"
+        const val SHEET_BATTERY = "com.glasscanvas.app.ui.sheets.BatterySheetActivity"
+        const val SHEET_GLOBAL_SEARCH = "com.glasscanvas.app.ui.sheets.SearchSheetActivity"
+
+        fun sheetClassNameOrNullFor(module: ModuleInstance): String? =
+            if (module.config.popupEnabled) sheetClassNameFor(module.type) else null
 
         fun sheetClassNameFor(type: ModuleType): String = when (type) {
             ModuleType.NOTIFICATIONS -> SHEET_NOTIFICATIONS
@@ -464,11 +491,12 @@ class GlassWallpaperService : WallpaperService() {
             ModuleType.APP_FOLDER,
             ModuleType.QUICK_DOCK,
             ModuleType.WEB_SHORTCUTS -> SHEET_FOLDER
-            ModuleType.SYSTEM_STATS,
-            ModuleType.BATTERY_CARD -> SHEET_SYSTEM_STATS
+            ModuleType.SYSTEM_STATS -> SHEET_SYSTEM_STATS
+            ModuleType.BATTERY_CARD -> SHEET_BATTERY
             ModuleType.MEDIA_PLAYER -> SHEET_MEDIA_HUB
             ModuleType.CLOCK,
             ModuleType.CALENDAR_DATE -> SHEET_CLOCK_DETAIL
+            ModuleType.GLOBAL_SEARCH -> SHEET_GLOBAL_SEARCH
         }
     }
 }

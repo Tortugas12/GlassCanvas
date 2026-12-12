@@ -19,7 +19,8 @@ data class TelemetrySnapshot(
     val notifications: List<NotificationGroup> = emptyList(),
     val isNotificationListenerConnected: Boolean = false,
     val media: MediaPlaybackSnapshot = MediaPlaybackSnapshot(),
-    val displayProfile: DeviceDisplayProfile = DeviceDisplayProfile()
+    val displayProfile: DeviceDisplayProfile = DeviceDisplayProfile(),
+    val toggleState: SystemToggleStateSnapshot = SystemToggleStateSnapshot()
 )
 
 private data class WeatherTargetKey(
@@ -35,10 +36,14 @@ class TelemetryHub(
     val systemStatsProvider: SystemStatsProvider,
     val weatherRepository: WeatherRepository,
     val mediaSessionController: MediaSessionController,
-    private val presetRepository: PresetRepository
+    private val presetRepository: PresetRepository,
+    val systemToggleStateTracker: SystemToggleStateTracker? = null
 ) {
     private val _snapshotFlow = MutableStateFlow(
-        TelemetrySnapshot(displayProfile = displayInspector.profileFlow.value)
+        TelemetrySnapshot(
+            displayProfile = displayInspector.profileFlow.value,
+            toggleState = systemToggleStateTracker?.stateFlow?.value ?: SystemToggleStateSnapshot()
+        )
     )
     val snapshotFlow: StateFlow<TelemetrySnapshot> = _snapshotFlow.asStateFlow()
 
@@ -54,6 +59,10 @@ class TelemetryHub(
         displayInspector.inspectCurrentDisplay()
         systemStatsProvider.start(appScope)
         mediaSessionController.start()
+        systemToggleStateTracker?.start()
+
+        val toggleFlow: StateFlow<SystemToggleStateSnapshot> =
+            systemToggleStateTracker?.stateFlow ?: MutableStateFlow(SystemToggleStateSnapshot())
 
         collectJob = appScope.launch {
             combine(
@@ -62,7 +71,8 @@ class TelemetryHub(
                 NotificationStore.groupsFlow,
                 NotificationStore.isConnectedFlow,
                 mediaSessionController.mediaFlow,
-                displayInspector.profileFlow
+                displayInspector.profileFlow,
+                toggleFlow
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 TelemetrySnapshot(
@@ -71,7 +81,8 @@ class TelemetryHub(
                     notifications = values[2] as List<NotificationGroup>,
                     isNotificationListenerConnected = values[3] as Boolean,
                     media = values[4] as MediaPlaybackSnapshot,
-                    displayProfile = values[5] as DeviceDisplayProfile
+                    displayProfile = values[5] as DeviceDisplayProfile,
+                    toggleState = values[6] as SystemToggleStateSnapshot
                 )
             }.collect { snapshot ->
                 _snapshotFlow.value = snapshot
@@ -130,5 +141,6 @@ class TelemetryHub(
         weatherSyncJob = null
         systemStatsProvider.stop()
         mediaSessionController.stop()
+        systemToggleStateTracker?.stop()
     }
 }

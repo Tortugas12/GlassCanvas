@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,8 +34,10 @@ import com.glasscanvas.app.domain.model.CardStyle
 import com.glasscanvas.app.domain.model.FontFamilyChoice
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.StatsDisplayStyle
 import com.glasscanvas.app.domain.model.TextAlignChoice
 import com.glasscanvas.app.domain.model.ThemeConfig
+import com.glasscanvas.app.domain.model.WeatherIconStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -71,6 +75,9 @@ internal fun ModuleContentTab(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        ModuleToggleRow("Tap to Open Popup", module.config.popupEnabled) { v ->
+            onMutate { it.copy(config = it.config.copy(popupEnabled = v)) }
+        }
 
         when (module.type) {
             ModuleType.QUICK_DOCK, ModuleType.APP_FOLDER, ModuleType.WEB_SHORTCUTS -> {
@@ -85,6 +92,21 @@ internal fun ModuleContentTab(
                         },
                         valueRange = 28f..64f
                     )
+                    DockGridOptionRow(
+                        label = "Columns: ${if (module.config.dockColumns <= 0) "Auto" else module.config.dockColumns}",
+                        selectedValue = module.config.dockColumns,
+                        options = (0..8).toList(),
+                        onSelect = { cols -> onMutate { it.copy(config = it.config.copy(dockColumns = cols)) } }
+                    )
+                    DockGridOptionRow(
+                        label = "Rows: ${if (module.config.dockRows <= 0) "Auto" else module.config.dockRows}",
+                        selectedValue = module.config.dockRows,
+                        options = (0..6).toList(),
+                        onSelect = { rows -> onMutate { it.copy(config = it.config.copy(dockRows = rows)) } }
+                    )
+                    ModuleToggleRow("Show Labels", module.config.showDockLabels) { v ->
+                        onMutate { it.copy(config = it.config.copy(showDockLabels = v)) }
+                    }
                 }
                 DockItemsEditorSection(
                     items = module.config.items,
@@ -115,8 +137,26 @@ internal fun ModuleContentTab(
                         onMutate { it.copy(config = it.config.copy(weatherCity = city, weatherLat = lat, weatherLon = lon)) }
                     }
                 )
-                ModuleToggleRow("Show Weather Symbol", module.config.showWeatherSymbol) { v ->
-                    onMutate { it.copy(config = it.config.copy(showWeatherSymbol = v)) }
+                Text("Icon Style", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                val activeStyle = module.config.resolvedWeatherIconStyle()
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    WeatherIconStyle.entries.forEach { style ->
+                        ActionChip(
+                            label = style.displayName,
+                            selected = activeStyle == style,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onMutate {
+                                    it.copy(
+                                        config = it.config.copy(
+                                            weatherIconStyle = style,
+                                            showWeatherSymbol = style != WeatherIconStyle.NONE
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
                 }
                 ModuleToggleRow("Use Fahrenheit (°F)", module.config.useFahrenheit) { v ->
                     onMutate { it.copy(config = it.config.copy(useFahrenheit = v)) }
@@ -131,6 +171,24 @@ internal fun ModuleContentTab(
                 }
             }
             ModuleType.SYSTEM_STATS, ModuleType.BATTERY_CARD -> {
+                if (module.type == ModuleType.SYSTEM_STATS) {
+                    Text("Display Style", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        StatsDisplayStyle.entries.forEach { style ->
+                            ActionChip(
+                                label = style.displayName,
+                                selected = module.config.statsDisplayStyle == style,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onMutate { it.copy(config = it.config.copy(statsDisplayStyle = style)) }
+                                }
+                            )
+                        }
+                    }
+                    ModuleToggleRow("Show Battery", module.config.showBattery) { v ->
+                        onMutate { it.copy(config = it.config.copy(showBattery = v)) }
+                    }
+                }
                 ModuleToggleRow("Show Wattage", module.config.showBatteryWattage) { v ->
                     onMutate { it.copy(config = it.config.copy(showBatteryWattage = v)) }
                 }
@@ -143,6 +201,15 @@ internal fun ModuleContentTab(
                 ModuleToggleRow("Show Thermal", module.config.showThermal) { v ->
                     onMutate { it.copy(config = it.config.copy(showThermal = v)) }
                 }
+            }
+            ModuleType.GLOBAL_SEARCH -> {
+                OutlinedTextField(
+                    value = module.config.searchPlaceholder,
+                    onValueChange = { text -> onMutate { it.copy(config = it.config.copy(searchPlaceholder = text)) } },
+                    label = { Text("Placeholder Text") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             ModuleType.NOTIFICATIONS -> {
                 Text("Max Items: ${module.config.maxNotificationItems}", color = Color.White, fontSize = 12.sp)
@@ -333,5 +400,32 @@ private fun ModuleToggleRow(label: String, checked: Boolean, onCheckedChange: (B
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
         Text(text = label, color = Color.White, fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DockGridOptionRow(
+    label: String,
+    selectedValue: Int,
+    options: List<Int>,
+    onSelect: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(text = label, color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            options.forEach { value ->
+                ActionChip(
+                    label = if (value == 0) "Auto" else value.toString(),
+                    selected = selectedValue == value,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    onClick = { onSelect(value) }
+                )
+            }
+        }
     }
 }

@@ -14,7 +14,8 @@ enum class ModuleType {
     APP_FOLDER,
     WEB_SHORTCUTS,
     BATTERY_CARD,
-    CALENDAR_DATE
+    CALENDAR_DATE,
+    GLOBAL_SEARCH
 }
 
 @Serializable
@@ -59,7 +60,21 @@ enum class DockItemType {
     APP,
     SHORTCUT,
     UTILITY,
-    FOLDER
+    FOLDER,
+    QS_TILE
+}
+
+@Serializable
+enum class WeatherIconStyle(val displayName: String) {
+    VECTOR("Vector"),
+    EMOJI("Classic"),
+    NONE("Hidden")
+}
+
+@Serializable
+enum class StatsDisplayStyle(val displayName: String) {
+    BARS("Bars"),
+    RINGS("Rings")
 }
 
 @Serializable
@@ -79,7 +94,15 @@ enum class UtilityAction(
     OPEN_NOTIFICATIONS("Notifications", isPopupLauncher = true),
     OPEN_SYSTEM_STATS("System Stats", isPopupLauncher = true),
     OPEN_CALENDAR("Month Calendar", isPopupLauncher = true),
-    OPEN_NOTES("Pinned Notes", isPopupLauncher = true)
+    OPEN_NOTES("Pinned Notes", isPopupLauncher = true),
+    DND_TOGGLE("Do Not Disturb"),
+    LOCATION_SETTINGS("Location"),
+    AUTO_ROTATE("Auto-Rotate"),
+    POWER_SAVER("Power Saving"),
+    AIRPLANE_MODE("Airplane Mode"),
+    VPN_SETTINGS("VPN"),
+    OPEN_BATTERY("Battery Manager", isPopupLauncher = true),
+    OPEN_GLOBAL_SEARCH("Global Search", isPopupLauncher = true)
 }
 
 @Serializable
@@ -123,7 +146,8 @@ data class DockItem(
     val iconKey: String? = null,
     val itemType: DockItemType = DockItemType.APP,
     val utilityAction: UtilityAction? = null,
-    val folderItems: List<DockItem> = emptyList()
+    val folderItems: List<DockItem> = emptyList(),
+    val qsComponentName: String? = null
 )
 
 @Serializable
@@ -143,8 +167,19 @@ data class ModuleConfig(
     val showStorage: Boolean = true,
     val showThermal: Boolean = true,
     val dockIconSizeDp: Float = 0f,
-    val showWeatherSymbol: Boolean = true
-)
+    val showWeatherSymbol: Boolean = true,
+    val dockColumns: Int = 0,
+    val dockRows: Int = 0,
+    val showDockLabels: Boolean = false,
+    val weatherIconStyle: WeatherIconStyle? = null,
+    val statsDisplayStyle: StatsDisplayStyle = StatsDisplayStyle.BARS,
+    val showBattery: Boolean = true,
+    val popupEnabled: Boolean = true,
+    val searchPlaceholder: String = "Search apps, files, or Chrome..."
+) {
+    fun resolvedWeatherIconStyle(): WeatherIconStyle =
+        weatherIconStyle ?: if (showWeatherSymbol) WeatherIconStyle.VECTOR else WeatherIconStyle.NONE
+}
 
 @Serializable
 data class ModuleInstance(

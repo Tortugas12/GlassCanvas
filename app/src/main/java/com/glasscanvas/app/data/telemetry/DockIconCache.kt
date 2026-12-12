@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
 class DockIconCache(
     private val appScope: CoroutineScope,
     private val quickDockResolver: QuickDockResolver,
-    private val faviconFetcher: FaviconFetcher
+    private val faviconFetcher: FaviconFetcher,
+    private val qsTileScanner: QsTileScanner? = null
 ) {
     private val cache = LruCache<String, Bitmap>(MAX_CACHE_ENTRIES)
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
@@ -30,6 +31,12 @@ class DockIconCache(
 
     fun iconKeyFor(item: DockItem): String? {
         if (item.itemType == DockItemType.UTILITY) return null
+        if (item.itemType == DockItemType.QS_TILE) {
+            val component = item.qsComponentName?.takeIf { it.isNotBlank() }
+            if (component != null) return "qs:$component"
+            val pkg = item.packageName?.takeIf { it.isNotBlank() }
+            return pkg?.let { "app:$it" }
+        }
         val pkg = item.packageName?.takeIf { it.isNotBlank() }
         if (pkg != null && item.itemType == DockItemType.APP) {
             return "app:$pkg"
@@ -57,6 +64,10 @@ class DockIconCache(
         appScope.launch(Dispatchers.IO) {
             try {
                 val loaded = when {
+                    key.startsWith("qs:") -> {
+                        val component = key.removePrefix("qs:")
+                        qsTileScanner?.loadTileIcon(component)?.let { drawableToBitmap(it) }
+                    }
                     key.startsWith("app:") -> {
                         val pkg = key.removePrefix("app:")
                         quickDockResolver.loadAppIcon(pkg)?.let { drawableToBitmap(it) }

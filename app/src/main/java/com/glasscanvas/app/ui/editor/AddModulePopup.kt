@@ -75,7 +75,8 @@ fun AddModulePopup(
         ModuleType.NOTIFICATIONS to "Notifications Feed",
         ModuleType.QUICK_DOCK to "Quick Dock",
         ModuleType.APP_FOLDER to "App Folder",
-        ModuleType.CALENDAR_DATE to "Calendar Day Card"
+        ModuleType.CALENDAR_DATE to "Calendar Day Card",
+        ModuleType.GLOBAL_SEARCH to "Global Search Bar"
     )
     GlassPopupContainer(title = "Manage Cards", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,7 @@
 package com.glasscanvas.app.ui.editor
 
+import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,28 +23,46 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.net.toUri
+import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.InstalledAppEntry
+import com.glasscanvas.app.data.telemetry.InstalledQsTileEntry
+import com.glasscanvas.app.data.telemetry.QsTileScanner
 import com.glasscanvas.app.data.telemetry.QuickDockResolver
+import com.glasscanvas.app.data.telemetry.ShizukuBridge
+import com.glasscanvas.app.data.telemetry.ShizukuStatus
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.UtilityAction
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 
 private enum class DockAddMode(val label: String) {
     APP("App"),
     SHORTCUT("Shortcut"),
     UTILITY("Utility"),
+    QS_TILE("QS Tiles"),
     FOLDER("Folder")
 }
 
@@ -61,6 +82,33 @@ fun DockItemsEditorSection(
     var shortcutUrl by remember { mutableStateOf("") }
     var folderLabel by remember { mutableStateOf("") }
     var expandedFolderId by remember { mutableStateOf<String?>(null) }
+    var qsQuery by remember { mutableStateOf("") }
+    var qsTiles by remember { mutableStateOf<List<InstalledQsTileEntry>>(emptyList()) }
+    var qsLoaded by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val app = remember(context) { context.applicationContext as? GlassCanvasApp }
+    val qsTileScanner = remember(context, app) { app?.qsTileScanner ?: QsTileScanner(context) }
+    val shizukuBridge = remember(context, app) { app?.shizukuBridge ?: ShizukuBridge(context) }
+    var shizukuStatus by remember(shizukuBridge) { mutableStateOf(shizukuBridge.status()) }
+
+    DisposableEffect(shizukuBridge) {
+        val listener = Shizuku.OnRequestPermissionResultListener { _, _ ->
+            shizukuStatus = shizukuBridge.status()
+        }
+        runCatching { Shizuku.addRequestPermissionResultListener(listener) }
+        onDispose {
+            runCatching { Shizuku.removeRequestPermissionResultListener(listener) }
+        }
+    }
+
+    LaunchedEffect(addMode) {
+        shizukuStatus = shizukuBridge.status()
+        if (addMode == DockAddMode.QS_TILE && !qsLoaded) {
+            qsTiles = withContext(Dispatchers.IO) { qsTileScanner.listInstalledQsTiles() }
+            qsLoaded = true
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -269,9 +317,14 @@ fun DockItemsEditorSection(
                 }
             }
             DockAddMode.UTILITY -> {
+                ShizukuStatusBanner(
+                    status = shizukuStatus,
+                    shizukuBridge = shizukuBridge,
+                    onRefreshStatus = { shizukuStatus = shizukuBridge.status() }
+                )
                 val popups = remember { UtilityAction.entries.filter { it.isPopupLauncher } }
                 val deviceUtils = remember { UtilityAction.entries.filter { !it.isPopupLauncher } }
-                Text("Popups", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Popup Launchers", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 UtilityChipGroup(popups) { action ->
                     onItemsChanged(
                         items + DockItem(
@@ -282,7 +335,7 @@ fun DockItemsEditorSection(
                         )
                     )
                 }
-                Text("Device Utilities", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Device Toggles", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 UtilityChipGroup(deviceUtils) { action ->
                     onItemsChanged(
                         items + DockItem(
@@ -292,6 +345,84 @@ fun DockItemsEditorSection(
                             utilityAction = action
                         )
                     )
+                }
+            }
+            DockAddMode.QS_TILE -> {
+                ShizukuStatusBanner(
+                    status = shizukuStatus,
+                    shizukuBridge = shizukuBridge,
+                    onRefreshStatus = { shizukuStatus = shizukuBridge.status() }
+                )
+                OutlinedTextField(
+                    value = qsQuery,
+                    onValueChange = { qsQuery = it },
+                    label = { Text("Filter QS tiles or packages") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val filteredTiles = remember(qsTiles, qsQuery) {
+                    val q = qsQuery.trim().lowercase()
+                    if (q.isEmpty()) qsTiles else qsTiles.filter {
+                        it.label.lowercase().contains(q) ||
+                            it.packageName.lowercase().contains(q) ||
+                            it.componentName.lowercase().contains(q)
+                    }
+                }
+                if (!qsLoaded) {
+                    Text("Scanning Quick Settings tiles...", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                } else if (filteredTiles.isEmpty()) {
+                    Text("No matching Quick Settings tiles found.", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                    ) {
+                        items(filteredTiles, key = { it.componentName }) { tile ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onItemsChanged(
+                                            items + DockItem(
+                                                id = UUID.randomUUID().toString(),
+                                                label = tile.label,
+                                                packageName = tile.packageName,
+                                                qsComponentName = tile.componentName,
+                                                itemType = DockItemType.QS_TILE
+                                            )
+                                        )
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                QsTilePreviewIcon(
+                                    componentName = tile.componentName,
+                                    qsTileScanner = qsTileScanner
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tile.label,
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = tile.packageName,
+                                        color = Color(0x88FFFFFF),
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text("+ Add", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
             DockAddMode.FOLDER -> {
@@ -341,5 +472,112 @@ private fun UtilityChipGroup(
                 label = { Text("+ ${action.displayName}", fontSize = 12.sp) }
             )
         }
+    }
+}
+
+@Composable
+private fun ShizukuStatusBanner(
+    status: ShizukuStatus,
+    shizukuBridge: ShizukuBridge,
+    onRefreshStatus: () -> Unit
+) {
+    val context = LocalContext.current
+    val (text, textColor, borderColor, bgColor) = when (status) {
+        ShizukuStatus.READY -> BannerStyle(
+            text = "Shizuku Ready — 1-tap toggles & QS tiles active",
+            textColor = Color(0xFF6EE7B7),
+            borderColor = Color(0x5534D399),
+            bgColor = Color(0x1E10B981)
+        )
+        ShizukuStatus.PERMISSION_NEEDED -> BannerStyle(
+            text = "Tap to Grant Shizuku Permission",
+            textColor = Color(0xFFFDE68A),
+            borderColor = Color(0x66FBBF24),
+            bgColor = Color(0x22F59E0B)
+        )
+        ShizukuStatus.NOT_RUNNING -> BannerStyle(
+            text = "Shizuku installed — tap to open & start service",
+            textColor = Color(0xFFBAE6FD),
+            borderColor = Color(0x557DD3FC),
+            bgColor = Color(0x1A38BDF8)
+        )
+        ShizukuStatus.NOT_INSTALLED -> BannerStyle(
+            text = "Optional: Install Shizuku for 1-tap toggles",
+            textColor = Color(0xCCFFFFFF),
+            borderColor = Color(0x33FFFFFF),
+            bgColor = Color(0x14FFFFFF)
+        )
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bgColor, RoundedCornerShape(10.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .clickable {
+                when (status) {
+                    ShizukuStatus.PERMISSION_NEEDED -> {
+                        shizukuBridge.requestPermission()
+                        onRefreshStatus()
+                    }
+                    ShizukuStatus.NOT_RUNNING -> {
+                        val launchIntent = context.packageManager
+                            .getLaunchIntentForPackage(ShizukuBridge.SHIZUKU_MANAGER_PACKAGE)
+                        if (launchIntent != null) {
+                            runCatching { context.startActivity(launchIntent) }
+                        }
+                        onRefreshStatus()
+                    }
+                    ShizukuStatus.NOT_INSTALLED -> {
+                        val storeIntent = Intent(
+                            Intent.ACTION_VIEW,
+                            "https://shizuku.rikka.app/".toUri()
+                        )
+                        runCatching { context.startActivity(storeIntent) }
+                    }
+                    ShizukuStatus.READY -> onRefreshStatus()
+                }
+            }
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+private data class BannerStyle(
+    val text: String,
+    val textColor: Color,
+    val borderColor: Color,
+    val bgColor: Color
+)
+
+@Composable
+private fun QsTilePreviewIcon(
+    componentName: String,
+    qsTileScanner: QsTileScanner
+) {
+    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, componentName) {
+        value = withContext(Dispatchers.IO) {
+            qsTileScanner.loadTileIcon(componentName)
+                ?.toBitmap(width = 48, height = 48)
+                ?.asImageBitmap()
+        }
+    }
+    val bmp = iconBitmap
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(Color.White),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

@@ -10,6 +10,7 @@ import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.net.URI
+import java.util.concurrent.Executors
 
 data class InstalledAppEntry(
     val packageName: String,
@@ -25,6 +26,7 @@ data class ResolvedDockItem(
 
 class QuickDockResolver(context: Context) {
     private val appContext = context.applicationContext
+    private val shellExecutor = Executors.newSingleThreadExecutor()
 
     fun listLaunchableApps(): List<InstalledAppEntry> {
         val pm = appContext.packageManager
@@ -57,6 +59,18 @@ class QuickDockResolver(context: Context) {
         val pm = appContext.packageManager
         return items.map { item ->
             when {
+                item.itemType == DockItemType.QS_TILE -> {
+                    val fallback = item.qsComponentName
+                        ?.substringAfterLast('.')
+                        ?.takeIf { it.isNotBlank() }
+                        ?: item.packageName
+                        ?: "Quick Tile"
+                    ResolvedDockItem(
+                        item = item,
+                        displayLabel = item.label.ifBlank { fallback },
+                        isLaunchableApp = false
+                    )
+                }
                 item.itemType == DockItemType.UTILITY || (item.utilityAction != null && item.packageName.isNullOrBlank() && item.url.isNullOrBlank()) -> {
                     val label = item.label.ifBlank { item.utilityAction?.displayName ?: "Utility" }
                     ResolvedDockItem(
@@ -99,11 +113,21 @@ class QuickDockResolver(context: Context) {
         context: Context,
         item: DockItem,
         utilityExecutor: DockUtilityExecutor? = null,
+        shizukuBridge: ShizukuBridge? = null,
+        vpnActive: Boolean = false,
         moduleId: String? = null,
         profileName: String? = null,
         originX: Float = 0.5f,
         originY: Float = 0.5f
     ): Boolean {
+        if (item.itemType == DockItemType.QS_TILE) {
+            return launchQsTile(
+                context = context,
+                item = item,
+                shizukuBridge = shizukuBridge,
+                vpnActive = vpnActive
+            )
+        }
         if (item.itemType == DockItemType.FOLDER) {
             val intent = Intent().apply {
                 setClassName(context.packageName, GlassWallpaperService.SHEET_FOLDER)
@@ -141,7 +165,57 @@ class QuickDockResolver(context: Context) {
         return false
     }
 
+    private fun launchQsTile(
+        context: Context,
+        item: DockItem,
+        shizukuBridge: ShizukuBridge?,
+        vpnActive: Boolean
+    ): Boolean {
+        val component = item.qsComponentName?.takeIf { it.isNotBlank() }
+        val hostPkg = item.packageName?.takeIf { it.isNotBlank() }
+            ?: component?.substringBefore('/')?.takeIf { it.isNotBlank() }
+
+        if (component != null && shizukuBridge?.status() == ShizukuStatus.READY) {
+            shellExecutor.execute {
+                val ok = shizukuBridge.clickQsTile(component)
+                if (!ok) {
+                    launchQsTileFallback(context, hostPkg, vpnActive)
+                }
+            }
+            return true
+        }
+        return launchQsTileFallback(context, hostPkg, vpnActive)
+    }
+
+    private fun launchQsTileFallback(
+        context: Context,
+        hostPkg: String?,
+        vpnActive: Boolean
+    ): Boolean {
+        if (hostPkg == TAILSCALE_PACKAGE) {
+            val action = if (vpnActive) TAILSCALE_DISCONNECT_ACTION else TAILSCALE_CONNECT_ACTION
+            val sent = runCatching {
+                val intent = Intent(action).apply {
+                    setPackage(TAILSCALE_PACKAGE)
+                }
+                context.sendBroadcast(intent)
+                true
+            }.getOrDefault(false)
+            if (sent) return true
+        }
+        if (hostPkg != null) {
+            val intent = buildLaunchIntent(hostPkg)
+            if (intent != null && BalLaunchHelper.startActivitySafely(context, intent)) {
+                return true
+            }
+        }
+        return false
+    }
+
     companion object {
+        private const val TAILSCALE_PACKAGE = "com.tailscale.ipn"
+        private const val TAILSCALE_CONNECT_ACTION = "com.tailscale.ipn.CONNECT_VPN"
+        private const val TAILSCALE_DISCONNECT_ACTION = "com.tailscale.ipn.DISCONNECT_VPN"
         private val LAN_IP_REGEX = Regex(
             """^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|\[::1])(:\d+)?(/.*)?$""",
             RegexOption.IGNORE_CASE

@@ -1,26 +1,51 @@
 # GlassCanvas
 
-**A pro-grade, customizable interactive live wallpaper studio for Android 13–17 — built around a single 1:1 hardware-accelerated rendering engine (Canvas + AGSL `RuntimeShader` + per-card `RenderEffect` frosted glass), foldable dual-screen layouts, signature OLED & weather-reactive shaders, premade theme packs, nested Quick Dock folders & popup launchers, RainDroid-style media switching, and tap-origin center-zoom detail popups.**
+**GlassCanvas** is a high-craft Android 13–17 interactive live wallpaper studio built with Jetpack Compose, AGSL `RuntimeShader`, hardware-accelerated `RenderEffect` blur, Room 3, and DataStore.
 
-## Highlights
+Design freeform frosted-glass home screens with live telemetry, One UI–style active quick toggles, 3rd-party Android Quick Settings tile imports, custom docks & nested folders, global search, and zero-drain OLED backgrounds—all rendered directly on the live wallpaper canvas without home-screen widget grid limitations.
 
-- **Signature AGSL Live Shaders & True OLED Mode:** Go beyond static photos with hardware-accelerated procedural shaders — **True OLED Pure Black** (pixel-off zero-drain with optional subtle edge/horizon glow), **Weather-Reactive Atmosphere** (live shader shifting with real-time Open-Meteo weather & day/night), **Prism Caustics**, **Cyber Topography**, **Bioluminescent Silk**, **Aurora Mesh**, **Liquid Glass Flow**, and **Starfield Drift**.
-- **8 Premade Theme Packs & Custom Hue Studio:** 1-tap complete visual makeovers (**OLED Obsidian**, **Liquid Frost**, **Cyberpunk Neon**, **Sunset Synth**, **Nordic Minimal**, **Emerald Matrix**, **Solar Glass Light**, and **Ghost Frameless**) with **Theme Only** vs. **Theme + Matching Background** mode, luminous **Accent Rim Glow** for cards, and a full custom **Hue/Color picker**.
-- **1:1 Full-Screen Live Editor & Streamlined Floating Toolbar:** Drag and resize freely with true unsnapped gesture accumulation (smooth magnetic & grid snap breakout), independent **Magnetic Snap ON/OFF**, **Snap to Grid ON/OFF + inline Grid Size (`8 / 16 / 24 / 32 dp`)**, Add/Remove Cards, Undo/Redo, and on-card Edit badges opening the 3-tab **Card Design Menu** (**Content** | **Theme** | **Text**) with 1-tap **Apply to All Cards** and **Reset to Global Theme**.
-- **Quick Dock, Nested Folders & Popup Launchers:** Launch **Apps**, **Web/Deep-Link Shortcuts**, **System Utilities** (Flashlight, Wi-Fi, Bluetooth, Volume, Settings, Camera, Editor), **Nested Folders** (with 2×2 mini-icon previews), and **Card Popup Launchers** (open **Media Hub**, **Weather Forecast**, **Notifications**, **System Stats**, **Month Calendar**, or **Pinned Notes** directly from any dock or folder without needing those cards on your wallpaper).
-- **Tap-Origin Center-Zoom Detail Popups & Zero-Leak Touch Guard:** Every popup flies and zooms in from your exact tap coordinates to the center of the screen and smoothly fades out on dismissal, protected by visibility, preview, foreground-overlay, multi-touch, tap-duration, and post-transition settle guards.
-- **Custom Vector Weather Symbols & Open-Meteo City Picker:** Multi-layered Canvas atmospheric weather icons (Sun, Moon+Stars, Partly Cloudy, Overcast, Rain, Thunderstorm, Snow, Fog), searchable Open-Meteo city picker, optional coarse **Use Current Location**, and automatic background refresh.
-- **RainDroid-Parity Media Hub & Editor Source Picker:** Pick, reorder, hide, and add media sources in both the Editor and Media Hub popup; switching apps pauses the current player, locks control with a 15-second grace period, and warms the new app in the background ready for Play.
-- **Auto Device, Display & Foldable Detection:** Independent **Compact (Cover)** and **Expanded (Unfolded)** layouts per preset with Room persistence and single-file `.json` preset export/import.
+---
 
-## Build & Verification
+## Key Features
+
+- **One UI–Style Active Monochrome Tiles & 3rd-Party QS Tile Import:**
+  - Built-in circular monochrome vector toggles (**Wi-Fi, Bluetooth, Flashlight, VPN, Do Not Disturb, Location, Auto-Rotate, Power Saving, Airplane Mode, Volume, Camera, Settings**) that light up with your theme's accent fill when **Active** and dim to frosted dark gray when **Inactive**, refreshing instantly via live system broadcasts and network callbacks.
+  - Import installed **Android Quick Settings tiles** (e.g., Tailscale, Windscribe, Teleport, Quick Share) with their official monochrome icons and labels.
+  - **Optional Shizuku Bridge:** Uses Shizuku (`dev.rikka.shizuku:api:13.1.5`) when active for 1-tap silent QS tile and system toggling, automatically falling back to standard Android panels, broadcasts, or app launch when Shizuku isn't running.
+- **Flexible Quick Dock & Nested Folders:**
+  - Mix Apps, Web/Intent Shortcuts, System Toggles, 3rd-party QS Tiles, **Nested Folders** (2×2 mini-icon preview), and **Popup Launchers** (Media Hub, Weather, Notifications, System Stats, Battery Manager, Month Calendar, Pinned Notes, Global Search).
+  - Explicit **Columns** (`Auto`, `1–8`) and **Rows** (`Auto`, `1–6`) controls with tappable-floor auto-reduction, a tappable **`+N` overflow pill**, adjustable icon size, and a **Show Labels** toggle.
+- **Global Search Card & Tap-Zoom Popup:**
+  - Frosted-glass search bar card (plus a Quick Dock / Folder popup launcher) opening a centered tap-zoom popup with auto-focused keyboard.
+  - Searches **Apps** (fuzzy), **Files** (`MediaStore` + optional "All Files Access" toggle for custom folders/APKs/zips), and **Chrome** (web search, direct URL open, recent queries), plus an **instant math calculator** row with 1-tap copy.
+- **Weather, System Monitor & Dedicated Battery Manager:**
+  - Open-Meteo weather with searchable City Picker, optional coarse GPS, and switchable **Vector / Classic Emoji / Hidden** weather icons pinned directly beside the temperature text (zero overlap at any alignment or font size).
+  - System Monitor with **Bars** or **Rings** display modes and an independent **Show Battery** toggle.
+  - Dedicated **Battery Manager** popup featuring a live ring, wattage/voltage/temperature/health readout, **24-hour battery level graph**, and a **Power Saving** toggle.
+- **Per-Card Popup Control & Magnetic Studio Editor:**
+  - Per-card **Tap to Open Popup** toggle so you can keep static info cards on your wallpaper while triggering popups exclusively from your dock.
+  - Smooth magnetic & grid snap with unsnapped `rawGestureRect` breakout, 3-tab Card Design Menu (`Content | Theme | Text`), Accent Rim Glow, custom Hue/Color picker, 8 premade Theme Studio packs, **OLED Pure Black** (zero animation loop drain), and live AGSL shaders (**Weather-Reactive Live, Prism Caustics, Cyber Topography, Bioluminescent Silk**).
+
+---
+
+## Tech Stack & Requirements
+
+- **Android:** 13–17 (`minSdk = 33`, `compileSdk = 37.1`, `targetSdk = 37`)
+- **UI & Graphics:** Jetpack Compose, Material 3, Android `Canvas` + `RenderNode` blur cache, AGSL `RuntimeShader`
+- **Persistence:** Room 3 (`AndroidSQLiteDriver`), Jetpack DataStore Preferences, `kotlinx.serialization`
+- **Optional Privileged Bridge:** Shizuku API & Provider (`13.1.5`)
+
+---
+
+## Building Locally
 
 ```bash
-# Linux / macOS
-./gradlew testDebugUnitTest lintDebug assembleDebug
-
-# Windows PowerShell
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+# Run unit tests, strict lint (warningsAsErrors = true), and debug APK build
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system design and [`docs/integrations/open-meteo-weather.md`](docs/integrations/open-meteo-weather.md) for weather API details.
+On Windows PowerShell:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```

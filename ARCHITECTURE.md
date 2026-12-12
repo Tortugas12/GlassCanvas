@@ -1,34 +1,39 @@
 # GlassCanvas Architecture
 
-## 1. Core Architectural Principle: One Shared Renderer
+GlassCanvas separates its live wallpaper rendering engine, telemetry/OS-integration layer, persistence layer, and translucent overlay popups into clean unidirectional modules.
 
-GlassCanvas eliminates Compose-vs-Glance parity drift by rendering the **exact same `CanvasSceneRenderer`** in both:
-1. **`GlassWallpaperService.Engine`** (system live wallpaper surface via `SurfaceHolder.lockHardwareCanvas()`), and
-2. **`LiveCanvasSurface`** inside the unified 1:1 full-screen Jetpack Compose editor (`EditorActivity`).
+---
 
-Every module's geometry, typography, per-card frosted-glass blur, Accent Rim Glow, custom vector weather symbols, AGSL shader backdrop, dock icons/mini-folder previews, and safe-area layout is rendered identically on the home screen, lock screen, and editor canvas.
+## High-Level Layers
 
-## 2. Layered Package Structure (`com.glasscanvas.app`)
+1. **Domain Layer (`com.glasscanvas.app.domain`)**
+   - `model/ModuleModels.kt`: Serializable models for `ModuleInstance`, `ModuleType` (including `GLOBAL_SEARCH`), `ModuleBounds`, `ModuleStyleOverride`, `ModuleConfig` (`dockColumns`, `dockRows`, `showDockLabels`, `weatherIconStyle`, `statsDisplayStyle`, `showBattery`, `popupEnabled`, `searchPlaceholder`), `DockItem` (`APP`, `SHORTCUT`, `UTILITY`, `FOLDER`, `QS_TILE`), and `UtilityAction` (hardware toggles + popup launchers).
+   - `model/PresetModels.kt`: Preset, Theme (`glowEnabled`), and Background (`OLED_PURE_BLACK`, `WEATHER_LIVE`, `PRISM_CAUSTICS`, `CYBER_TOPO`, `SILK_RIBBONS`, etc.) configurations.
+   - `layout/SnapEngine.kt` & `ProfileClassifier.kt`: Pure-Kotlin magnetic/grid snapping and foldable/tablet profile classification (`COMPACT` / `EXPANDED`).
+   - `template/BuiltInTemplates.kt` & `BuiltInThemes.kt`: Seeded layouts and 8 curated Theme Studio packs.
 
-- `domain/model/` — Immutable `@Serializable` models (`PresetConfig`, `ModuleInstance`, `ModuleBounds`, `ModuleStyleOverride`, `DockItem`, `DockItemType` including `FOLDER`, `UtilityAction` including system utilities & popup launchers, `FontFamilyChoice`, `TextAlignChoice`, `ScreenProfile`, `ThemeConfig`, `BackgroundConfig`, `BackgroundType`, `SnapSettings`, `DeviceDisplayProfile`).
-- `domain/template/` — `BuiltInTemplates` (4 starter layouts) and `BuiltInThemes` (8 premade visual theme packs including **OLED Obsidian**, **Liquid Frost**, **Cyberpunk Neon**, **Sunset Synth**, **Nordic Minimal**, **Emerald Matrix**, **Solar Glass Light**, and **Ghost Frameless**).
-- `domain/layout/` — Pure-Kotlin `SnapEngine` (independently toggleable freeform magnetic smart guides and resizable grid snapping) and `ProfileClassifier` (Compact vs. Expanded foldable screen classification).
-- `data/db/` — Room 3 (`androidx.room3`) database storing `PresetEntity` records + `PresetRepository`.
-- `data/prefs/` — DataStore preferences (`DeviceDisplayPreferences`) persisting active preset ID, observed Compact/Expanded pixel dimensions and refresh rates, editor flags, user-managed media sources (`pinnedMediaPackages`/`hiddenMediaPackages`), and `PinnedNotesStore` (local quick notes & checklists JSON).
-- `data/preset/` — `PresetJsonCodec` for versioned `.json` preset export/import with schema validation and backward-compatible defaults.
-- `data/telemetry/` — Isolated reactive streams (`StateFlow`) and platform bridges:
-  - `SystemStatsProvider`, `DeviceDisplayInspector`, `GlassNotificationListenerService`, `TelemetryHub` (auto-fetches weather when active preset weather config changes).
-  - `WeatherRepository` (Open-Meteo forecast & geocoding) + `LocationResolver` (coarse network/GPS location).
-  - `MediaSessionController`, `InstalledMediaAppScanner`, `MediaBackgroundWaker` (RainDroid-parity app chooser, 15s switch grace period, pause-other-sources, background warm-up staying paused until Play).
-  - `QuickDockResolver`, `DockUtilityExecutor` (system utilities + direct popup sheet launchers), `DockIconCache`, `FaviconFetcher`.
-- `engine/` — `AgslShaders` (Aurora Mesh, Liquid Glass Flow, Starfield Drift, Weather-Reactive Atmosphere, Prism Caustics, Cyber Topography, Bioluminescent Silk), `GlassCardRenderer` (per-card cached `RenderNode` + `RenderEffect.createBlurEffect` + Accent Rim Glow), `WeatherSymbolRenderer` (multi-layered Canvas vector weather graphics), `ModuleContentRenderer` (capped Quick Dock icon sizing, centered rows, 2×2 mini-icon folder previews), `CanvasSceneRenderer`, `WallpaperHitTester`, `ForegroundOverlayTracker`, `BalLaunchHelper`, and `GlassWallpaperService`.
-- `ui/editor/` — Unified 1:1 full-screen `EditorActivity`, `EditorViewModel` (unsnapped `rawGestureRect` drag/resize accumulation for clean magnetic/grid breakout, live preset sync, undo/redo) + `EditorCardStyleActions`, `LiveCanvasSurface`, `SelectionOverlay` (on-card Edit badge + 8 resize handles + smart guides + micro-haptics), `FloatingToolPill`, `ModuleEditorPopup` + `ModuleEditorTabs` (3-tab `Content | Theme | Text` including inline `MediaSourcesEditorSection`, `DockItemsEditorSection` with nested folders & popup launchers, `WeatherCityPickerSection`), `ColorHuePickerSection`, `BackgroundPopup`, `ThemePopup`, and `PresetsPopup`.
-- `ui/sheets/` — Lightweight, card-matched translucent center-screen popups (`NotificationsSheetActivity`, `FolderSheetActivity` with nested-folder `EXTRA_DOCK_ITEM_ID` support, `WeatherForecastSheetActivity`, `SystemStatsSheetActivity`, `MediaHubSheetActivity`, `ClockDetailSheetActivity` with interactive Month Calendar grid, and `NotesSheetActivity` for Pinned Notes & Checklists) using `TranslucentSheetScaffold` with tap-origin fly/zoom enter animation and fade-out dismissal.
+2. **Persistence Layer (`com.glasscanvas.app.data`)**
+   - `db/GlassCanvasDatabase.kt`: Room 3 database configured with `AndroidSQLiteDriver()` storing JSON-serialized presets.
+   - `prefs/DeviceDisplayPreferences.kt`: Active preset ID and display profile preferences.
+   - `prefs/PinnedNotesStore.kt`: DataStore-backed checklist & pinned notes for `NotesSheetActivity`.
+   - `prefs/BatteryHistoryStore.kt`: Lightweight DataStore ring buffer (up to 144 samples, 24-hour sliding window) powering the Battery Manager usage graph.
 
-## 3. OS-Boundary & Performance Invariants
+3. **Telemetry & OS Integration Layer (`com.glasscanvas.app.data.telemetry`)**
+   - `TelemetryHub.kt`: Aggregates live `WeatherState`, `SystemStatsSnapshot`, `MediaState`, `Notifications`, and `SystemToggleStateSnapshot` into a single `StateFlow<TelemetrySnapshot>`.
+   - `SystemToggleStateTracker.kt`: Tracks live ON/OFF state for Wi-Fi, Bluetooth, Flashlight, VPN (`TRANSPORT_VPN`), DND, Location, Auto-Rotate, Power Saving, Airplane Mode, and Sound/Mute via visible-only `BroadcastReceiver`s and `ConnectivityManager.NetworkCallback` for instant tile updates even on static/OLED wallpapers.
+   - `ShizukuBridge.kt`: Optional privileged shell bridge (`dev.rikka.shizuku:api:13.1.5`) using guarded reflection for `newProcess()` with hard timeouts; falls back cleanly to standard Android actions when Shizuku is unavailable or unauthorized.
+   - `QsTileScanner.kt`: Discovers installed `android.service.quicksettings.action.QS_TILE` services via `<queries>` and extracts their monochrome icons and labels.
+   - `DockUtilityExecutor.kt` & `QuickDockResolver.kt`: Executes hardware toggles (Shizuku-first + standard Android fallback), 3rd-party QS tiles, apps, web shortcuts, nested folders, and tap-origin overlay sheets.
+   - `GlobalSearchEngine.kt`: Provides fuzzy launchable app search, `MediaStore` + optional `MANAGE_EXTERNAL_STORAGE` file search, Chrome web search / direct URL launching, recent query history, and a pure-Kotlin instant math evaluator.
+   - `MediaSessionController.kt`, `InstalledMediaAppScanner.kt`, `MediaBackgroundWaker.kt`: RainDroid-parity multi-source media switching and background warm-up.
 
-- **Zero-Leak Touch Gating (`GlassWallpaperService`):** `onTouchEvent()` drops all events when `!isVisible`, `isPreview`, `ForegroundOverlayTracker.hasActiveOverlay()`, within `350ms` of visibility resume, on multi-pointer events (`pointerCount > 1`), or when touch duration exceeds `450ms`.
-- **AGSL Shader Uniform Contract (`AgslShaders`):** Every `ShaderProgram` declares `layout(color) uniform half4 uPrimary;`, `uSecondary;`, and `uAccent;`. `WEATHER_LIVE` additionally accepts `uniform float uWeatherMode;` (`0` clear day, `1` clear night, `2` cloudy/fog, `3` rain, `4` storm, `5` snow) mapped from `TelemetrySnapshot.weather.snapshot`.
-- **On-Demand Frame Loop (`GlassWallpaperService`):** `OLED_PURE_BLACK`, `SOLID_COLOR`, and `CUSTOM_IMAGE` run strictly on-demand (zero continuous `Choreographer` drain unless an active ripple is animating); animated AGSL shaders (`AURORA_SHADER`, `LIQUID_GLASS`, `MESH_GRADIENT`, `WEATHER_LIVE`, `PRISM_CAUSTICS`, `CYBER_TOPO`, `SILK_RIBBONS`) animate smoothly via `Choreographer`.
-- **Per-Card Blur Isolation (`GlassCardRenderer`):** Maintains a `HashMap<String, RenderNode>` keyed by `module.id` so hardware `RecordingCanvas` flush execution never overwrites another card's backdrop blur slice.
-- **Unsnapped Gesture Accumulation (`EditorViewModel`):** `beginGesture()` snapshots `rawGestureRect`; `dragSelected()` and `resizeSelected()` accumulate deltas onto `rawGestureRect` and pass the true finger rect to `SnapEngine`, preventing snap-lock on slow drags.
+4. **Wallpaper Engine & Renderers (`com.glasscanvas.app.engine`)**
+   - `GlassWallpaperService.kt`: Hardware-accelerated `WallpaperService` with strict touch-leak guards, on-demand `Choreographer` loop (paused on static/OLED backgrounds), per-card `popupEnabled` enforcement, `DockOverflow` routing, and tap-origin coordinate forwarding.
+   - `CanvasSceneRenderer.kt` & `GlassCardRenderer.kt`: Renders AGSL shaders / OLED backgrounds, per-card cached `RenderNode` glass blur, and optional Accent Rim Glow.
+   - `ModuleContentRenderer.kt`: Draws all module types including text-pinned Weather icons (`VECTOR`/`EMOJI`/`NONE`), System Monitor (`BARS`/`RINGS` + `showBattery`), Quick Dock (`DockGridLayout` with explicit `Columns`×`Rows`, centered last row, optional labels, and `+N` overflow pill), 2×2 folder previews, and `GLOBAL_SEARCH`.
+   - `UtilityIconRenderer.kt` & `WeatherSymbolRenderer.kt`: Pure Canvas vector renderers for One UI–style circular monochrome active/inactive tiles and multi-layered WMO weather symbols.
+   - `WallpaperHitTester.kt`: Resolves hit targets (`MediaControl`, `DockSlot`, `DockOverflow`, `ModuleBody`) and computes `DockGridLayout` with tappable-floor auto-reduction.
+
+5. **Editor & Translucent Overlay Sheets (`com.glasscanvas.app.ui`)**
+   - `editor/`: `EditorActivity`, `EditorViewModel` (unsnapped `rawGestureRect` drag/resize breakout), `FloatingToolPill`, 3-tab Card Design Menu (`ModuleEditorTabs.kt`), `DockItemsEditorSection.kt` (Apps, Shortcuts, Utilities, QS Tiles, Folders + Shizuku status), `MediaSourcesEditorSection.kt`, `ThemePopup.kt`, `BackgroundPopup.kt`, `ColorHuePickerSection.kt`.
+   - `sheets/`: Isolated `com.glasscanvas.app.overlay` translucent activities (`MediaHubSheetActivity`, `WeatherForecastSheetActivity`, `NotificationsSheetActivity`, `SystemStatsSheetActivity`, `BatterySheetActivity`, `ClockDetailSheetActivity`, `NotesSheetActivity`, `FolderSheetActivity`, `SearchSheetActivity`) sharing `SheetThemeChrome` tap-origin zoom animations.

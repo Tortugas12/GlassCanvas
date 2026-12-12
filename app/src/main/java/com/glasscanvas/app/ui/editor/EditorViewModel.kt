@@ -505,6 +505,7 @@ class EditorViewModel(
         val yOffset = (0.10f + (count % 5) * 0.14f).coerceAtMost(0.74f)
         return when (type) {
             ModuleType.QUICK_DOCK -> ModuleBounds(0.06f, 0.82f, 0.88f, 0.10f)
+            ModuleType.GLOBAL_SEARCH -> ModuleBounds(0.06f, 0.08f, 0.88f, 0.08f)
             ModuleType.CLOCK, ModuleType.MEDIA_PLAYER, ModuleType.NOTIFICATIONS ->
                 ModuleBounds(0.06f, yOffset, 0.88f, 0.16f)
             else -> ModuleBounds(0.08f, yOffset, 0.44f, 0.16f)

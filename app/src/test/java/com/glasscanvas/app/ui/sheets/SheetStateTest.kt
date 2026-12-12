@@ -123,15 +123,32 @@ class SheetStateTest {
             ModuleType.QUICK_DOCK to GlassWallpaperService.SHEET_FOLDER,
             ModuleType.WEB_SHORTCUTS to GlassWallpaperService.SHEET_FOLDER,
             ModuleType.SYSTEM_STATS to GlassWallpaperService.SHEET_SYSTEM_STATS,
-            ModuleType.BATTERY_CARD to GlassWallpaperService.SHEET_SYSTEM_STATS,
+            ModuleType.BATTERY_CARD to GlassWallpaperService.SHEET_BATTERY,
             ModuleType.MEDIA_PLAYER to GlassWallpaperService.SHEET_MEDIA_HUB,
             ModuleType.CLOCK to GlassWallpaperService.SHEET_CLOCK_DETAIL,
-            ModuleType.CALENDAR_DATE to GlassWallpaperService.SHEET_CLOCK_DETAIL
+            ModuleType.CALENDAR_DATE to GlassWallpaperService.SHEET_CLOCK_DETAIL,
+            ModuleType.GLOBAL_SEARCH to GlassWallpaperService.SHEET_GLOBAL_SEARCH
         )
         assertEquals(ModuleType.entries.toSet(), expected.keys)
         for (type in ModuleType.entries) {
             assertEquals(expected[type], GlassWallpaperService.sheetClassNameFor(type))
         }
+    }
+
+    @Test
+    fun `popupEnabled guard suppresses sheet launch when disabled`() {
+        val enabledMod = ModuleInstance(
+            id = "mod-1",
+            type = ModuleType.BATTERY_CARD,
+            bounds = ModuleBounds(0f, 0f, 0.5f, 0.2f),
+            config = ModuleConfig(popupEnabled = true)
+        )
+        val disabledMod = enabledMod.copy(config = enabledMod.config.copy(popupEnabled = false))
+        assertEquals(
+            GlassWallpaperService.SHEET_BATTERY,
+            GlassWallpaperService.sheetClassNameOrNullFor(enabledMod)
+        )
+        assertNull(GlassWallpaperService.sheetClassNameOrNullFor(disabledMod))
     }
 
     @Test

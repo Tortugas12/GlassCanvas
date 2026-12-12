@@ -16,9 +16,10 @@ import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.FontFamilyChoice
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.StatsDisplayStyle
 import com.glasscanvas.app.domain.model.TextAlignChoice
 import com.glasscanvas.app.domain.model.ThemeConfig
-import com.glasscanvas.app.domain.model.UtilityAction
+import com.glasscanvas.app.domain.model.WeatherIconStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,8 +78,9 @@ class ModuleContentRenderer(
                 ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
-                ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent)
+                ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent, telemetry)
                 ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent, textAlign)
+                ModuleType.GLOBAL_SEARCH -> drawGlobalSearch(this, module, rect, density, scale, primary, secondary, accent)
             }
         }
     }
@@ -184,20 +186,8 @@ class ModuleContentRenderer(
     ) {
         val pad = 14f * density
         val snap = telemetry.weather.snapshot
-        val showSymbol = module.config.showWeatherSymbol && rect.width >= 100f * density
-        val symbolR = if (showSymbol) {
-            min(rect.height * 0.28f, rect.width * 0.16f).coerceIn(14f * density, 32f * density)
-        } else {
-            0f
-        }
-        val symbolCx = rect.right - pad - symbolR
-        val symbolCy = rect.centerY
-
-        val x = if (showSymbol && alignChoice == TextAlignChoice.RIGHT) {
-            (symbolCx - symbolR - 8f * density).coerceAtLeast(rect.x + pad)
-        } else {
-            alignedX(rect, pad, alignChoice)
-        }
+        val style = module.config.resolvedWeatherIconStyle()
+        val x = alignedX(rect, pad, alignChoice)
 
         val tempLabel = if (snap != null) {
             val unit = if (snap.useFahrenheit || module.config.useFahrenheit) "°F" else "°C"
@@ -216,33 +206,73 @@ class ModuleContentRenderer(
             ?: snap?.locationName
             ?: module.config.weatherCity.ifBlank { "Weather" }
 
-        val maxLocChars = if (showSymbol) 14 else 18
-        val maxCondChars = if (showSymbol) 15 else 20
-
         bodyPaint.color = accent
         bodyPaint.textSize = 11f * density * scale
-        canvas.drawText(truncate(locLabel, maxLocChars), x, rect.y + pad + 9f * density, bodyPaint)
+        canvas.drawText(truncate(locLabel, 18), x, rect.y + pad + 9f * density, bodyPaint)
 
         titlePaint.color = primary
         titlePaint.textSize = (rect.height * 0.34f * scale).coerceIn(16f * density, 38f * density)
-        canvas.drawText(tempLabel, x, rect.y + rect.height * 0.62f, titlePaint)
+        val tempBaseline = rect.y + rect.height * 0.62f
+
+        if (style == WeatherIconStyle.NONE) {
+            canvas.drawText(tempLabel, x, tempBaseline, titlePaint)
+        } else {
+            val tempWidth = titlePaint.measureText(tempLabel)
+            val iconSize = (titlePaint.textSize * 0.95f).coerceIn(16f * density, 38f * density)
+            val gap = 6f * density
+            val totalW = iconSize + gap + tempWidth
+            val groupLeft = when (alignChoice) {
+                TextAlignChoice.LEFT -> rect.x + pad
+                TextAlignChoice.CENTER -> rect.centerX - totalW / 2f
+                TextAlignChoice.RIGHT -> (rect.right - pad - totalW).coerceAtLeast(rect.x + pad)
+            }
+            val iconCx = groupLeft + iconSize / 2f
+            val iconCy = tempBaseline - titlePaint.textSize * 0.36f
+            val iconKey = snap?.condition?.iconKey ?: "partly_cloudy"
+
+            if (style == WeatherIconStyle.VECTOR) {
+                WeatherSymbolRenderer.drawSymbol(
+                    canvas = canvas,
+                    iconKey = iconKey,
+                    cx = iconCx,
+                    cy = iconCy,
+                    radius = iconSize * 0.5f,
+                    accentArgb = accent,
+                    primaryArgb = primary
+                )
+            } else {
+                val prevAlign = labelPaint.textAlign
+                val prevColor = labelPaint.color
+                val prevSize = labelPaint.textSize
+                labelPaint.textAlign = Paint.Align.CENTER
+                labelPaint.color = primary
+                labelPaint.textSize = iconSize * 0.85f
+                canvas.drawText(weatherEmojiForKey(iconKey), iconCx, iconCy + labelPaint.textSize * 0.35f, labelPaint)
+                labelPaint.textAlign = prevAlign
+                labelPaint.color = prevColor
+                labelPaint.textSize = prevSize
+            }
+
+            val prevTitleAlign = titlePaint.textAlign
+            titlePaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(tempLabel, groupLeft + iconSize + gap, tempBaseline, titlePaint)
+            titlePaint.textAlign = prevTitleAlign
+        }
 
         bodyPaint.color = secondary
         bodyPaint.textSize = 12f * density * scale
-        canvas.drawText(truncate(condLabel, maxCondChars), x, rect.bottom - pad * 0.7f, bodyPaint)
+        canvas.drawText(truncate(condLabel, 22), x, rect.bottom - pad * 0.7f, bodyPaint)
+    }
 
-        if (showSymbol) {
-            val iconKey = snap?.condition?.iconKey ?: "partly_cloudy"
-            WeatherSymbolRenderer.drawSymbol(
-                canvas = canvas,
-                iconKey = iconKey,
-                cx = symbolCx,
-                cy = symbolCy,
-                radius = symbolR,
-                accentArgb = accent,
-                primaryArgb = primary
-            )
-        }
+    private fun weatherEmojiForKey(iconKey: String): String = when (iconKey) {
+        "sun" -> "☀️"
+        "moon" -> "🌙"
+        "partly_cloudy", "partly_cloudy_day", "moon_cloud", "partly_cloudy_night" -> "⛅"
+        "fog" -> "🌫️"
+        "rain", "drizzle" -> "🌧️"
+        "sleet", "snow" -> "❄️"
+        "storm" -> "⛈️"
+        else -> "☁️"
     }
 
     private fun drawSystemStats(
@@ -258,32 +288,72 @@ class ModuleContentRenderer(
     ) {
         val stats = telemetry.systemStats
         val pad = 12f * density
-        bodyPaint.textAlign = Paint.Align.LEFT
-        val rows = buildList {
-            add("BAT" to (stats.batteryPercent / 100f))
-            if (module.config.showRam) add("RAM" to (stats.ramUsedPercent / 100f))
-            if (module.config.showStorage) add("STO" to (stats.storageUsedPercent / 100f))
+        val metrics = buildList {
+            if (module.config.showBattery) add("BAT" to (stats.batteryPercent / 100f).coerceIn(0f, 1f))
+            if (module.config.showRam) add("RAM" to (stats.ramUsedPercent / 100f).coerceIn(0f, 1f))
+            if (module.config.showStorage) add("STO" to (stats.storageUsedPercent / 100f).coerceIn(0f, 1f))
         }
-        val rowHeight = ((rect.height - pad * 2f) / rows.size.coerceAtLeast(1)).coerceAtLeast(12f * density)
-        bodyPaint.textSize = 11f * density * scale
 
-        rows.forEachIndexed { idx, (label, fraction) ->
-            val y = rect.y + pad + rowHeight * idx
-            bodyPaint.color = primary
-            canvas.drawText("$label ${(fraction * 100f).roundToInt()}%", rect.x + pad, y + 11f * density, bodyPaint)
-
-            val barTop = y + 15f * density
-            val barH = 5f * density
-            val barW = (rect.width - pad * 2f).coerceAtLeast(10f)
-            fillPaint.color = Color.argb(60, 255, 255, 255)
-            tempRect.set(rect.x + pad, barTop, rect.x + pad + barW, barTop + barH)
-            canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
-
-            fillPaint.color = accent
-            tempRect.set(rect.x + pad, barTop, rect.x + pad + barW * fraction.coerceIn(0.02f, 1f), barTop + barH)
-            canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
+        if (metrics.isEmpty()) {
+            val prevAlign = bodyPaint.textAlign
+            bodyPaint.textAlign = Paint.Align.CENTER
+            bodyPaint.color = secondary
+            bodyPaint.textSize = 11.5f * density * scale
+            canvas.drawText("No metrics enabled", rect.centerX, rect.centerY + 4f * density, bodyPaint)
+            bodyPaint.textAlign = prevAlign
+            return
         }
+
+        val footerReserve = if (module.config.showThermal) 16f * density else 0f
+        if (module.config.statsDisplayStyle == StatsDisplayStyle.RINGS) {
+            val contentH = (rect.height - pad * 2f - footerReserve).coerceAtLeast(24f * density)
+            val slotW = (rect.width - pad * 2f) / metrics.size
+            val ringRadius = (min(slotW * 0.38f, contentH * 0.34f)).coerceIn(12f * density, 28f * density)
+            val ringCy = rect.y + pad + contentH * 0.42f
+            ringPaint.strokeWidth = (ringRadius * 0.22f).coerceIn(3f * density, 5.5f * density)
+
+            metrics.forEachIndexed { idx, (label, fraction) ->
+                val cx = rect.x + pad + slotW * (idx + 0.5f)
+                ringPaint.color = Color.argb(54, 255, 255, 255)
+                canvas.drawCircle(cx, ringCy, ringRadius, ringPaint)
+
+                ringPaint.color = accent
+                tempRect.set(cx - ringRadius, ringCy - ringRadius, cx + ringRadius, ringCy + ringRadius)
+                canvas.drawArc(tempRect, -90f, fraction.coerceIn(0.02f, 1f) * 360f, false, ringPaint)
+
+                labelPaint.color = primary
+                labelPaint.textSize = (ringRadius * 0.62f).coerceIn(9.5f * density, 13f * density)
+                canvas.drawText("${(fraction * 100f).roundToInt()}%", cx, ringCy + labelPaint.textSize * 0.35f, labelPaint)
+
+                labelPaint.color = secondary
+                labelPaint.textSize = 9.5f * density * scale
+                canvas.drawText(label, cx, ringCy + ringRadius + 12f * density, labelPaint)
+            }
+        } else {
+            bodyPaint.textAlign = Paint.Align.LEFT
+            val rowHeight = ((rect.height - pad * 2f - footerReserve) / metrics.size).coerceAtLeast(12f * density)
+            bodyPaint.textSize = 11f * density * scale
+
+            metrics.forEachIndexed { idx, (label, fraction) ->
+                val y = rect.y + pad + rowHeight * idx
+                bodyPaint.color = primary
+                canvas.drawText("$label ${(fraction * 100f).roundToInt()}%", rect.x + pad, y + 11f * density, bodyPaint)
+
+                val barTop = y + 15f * density
+                val barH = 5f * density
+                val barW = (rect.width - pad * 2f).coerceAtLeast(10f)
+                fillPaint.color = Color.argb(60, 255, 255, 255)
+                tempRect.set(rect.x + pad, barTop, rect.x + pad + barW, barTop + barH)
+                canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
+
+                fillPaint.color = accent
+                tempRect.set(rect.x + pad, barTop, rect.x + pad + barW * fraction.coerceIn(0.02f, 1f), barTop + barH)
+                canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
+            }
+        }
+
         if (module.config.showThermal) {
+            bodyPaint.textAlign = Paint.Align.LEFT
             bodyPaint.color = secondary
             bodyPaint.textSize = 9.5f * density * scale
             canvas.drawText(
@@ -444,7 +514,8 @@ class ModuleContentRenderer(
         density: Float,
         scale: Float,
         primary: Int,
-        accent: Int
+        accent: Int,
+        telemetry: TelemetrySnapshot
     ) {
         val items = module.config.items
         if (items.isEmpty()) {
@@ -455,58 +526,170 @@ class ModuleContentRenderer(
             canvas.drawText(emptyTitle, rect.centerX, rect.centerY + 4f * density, labelPaint)
             return
         }
-        val slots = WallpaperHitTester.dockSlotRects(rect, items.size)
+
+        val showLabels = module.config.showDockLabels
+        val layout = WallpaperHitTester.computeDockGridLayout(
+            rect = rect,
+            itemCount = items.size,
+            requestedCols = module.config.dockColumns,
+            requestedRows = module.config.dockRows,
+            density = density,
+            showLabels = showLabels
+        )
+        val labelReserve = if (showLabels) 13f * density else 0f
         val maxAutoR = 26f * density
         labelPaint.color = primary
         labelPaint.textSize = 11f * density * scale
-        slots.forEachIndexed { idx, box ->
+
+        for (idx in 0 until layout.visibleItemCount) {
+            val box = layout.slotRects[idx]
             val item = items[idx]
+            val iconAreaH = (box.height - labelReserve).coerceAtLeast(12f * density)
             val r = if (module.config.dockIconSizeDp > 0f) {
-                (module.config.dockIconSizeDp * 0.5f * density).coerceAtMost(min(box.width, box.height) * 0.44f)
+                (module.config.dockIconSizeDp * 0.5f * density).coerceAtMost(min(box.width, iconAreaH) * 0.44f)
             } else {
-                (min(box.width, box.height) * 0.34f).coerceIn(12f * density, maxAutoR)
+                (min(box.width, iconAreaH) * 0.34f).coerceIn(12f * density, maxAutoR)
             }
-            val cy = box.centerY
-            if (item.itemType == DockItemType.FOLDER) {
-                drawMiniFolderPreview(canvas, box.centerX, cy, r, item.folderItems, accent, primary, density)
-                return@forEachIndexed
-            }
-            val iconBmp = dockIconCache?.getOrLoadIcon(item)
-            if (iconBmp != null && !iconBmp.isRecycled) {
-                tempRect.set(box.centerX - r, cy - r, box.centerX + r, cy + r)
-                iconClipPath.reset()
-                iconClipPath.addRoundRect(tempRect, r * 0.45f, r * 0.45f, Path.Direction.CW)
-                canvas.withSave {
-                    clipPath(iconClipPath)
-                    drawBitmap(iconBmp, null, tempRect, null)
+            val cy = box.y + iconAreaH * 0.5f
+
+            when {
+                item.itemType == DockItemType.FOLDER -> {
+                    drawMiniFolderPreview(canvas, box.centerX, cy, r, item.folderItems, accent, primary, density)
                 }
-            } else if (item.itemType == DockItemType.UTILITY && item.utilityAction != null) {
-                fillPaint.color = Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent))
-                canvas.drawCircle(box.centerX, cy, r, fillPaint)
-                canvas.drawText(utilityGlyph(item.utilityAction), box.centerX, cy + 4f * density, labelPaint)
-            } else {
-                fillPaint.color = Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent))
-                canvas.drawCircle(box.centerX, cy, r, fillPaint)
-                val initials = item.label.trim().take(2).uppercase(Locale.getDefault()).ifBlank { "?" }
-                canvas.drawText(initials, box.centerX, cy + 4f * density, labelPaint)
+                item.itemType == DockItemType.UTILITY && item.utilityAction != null -> {
+                    UtilityIconRenderer.drawUtilityTile(
+                        canvas = canvas,
+                        action = item.utilityAction,
+                        cx = box.centerX,
+                        cy = cy,
+                        radius = r,
+                        accentArgb = accent,
+                        isActive = telemetry.toggleState.isUtilityActive(item.utilityAction),
+                        density = density
+                    )
+                }
+                item.itemType == DockItemType.QS_TILE -> {
+                    val iconBmp = dockIconCache?.getOrLoadIcon(item)
+                    UtilityIconRenderer.drawQsTile(
+                        canvas = canvas,
+                        iconBitmap = iconBmp,
+                        label = item.label,
+                        cx = box.centerX,
+                        cy = cy,
+                        radius = r,
+                        accentArgb = accent,
+                        isActive = telemetry.toggleState.isQsTileActive(item),
+                        density = density
+                    )
+                }
+                else -> {
+                    val iconBmp = dockIconCache?.getOrLoadIcon(item)
+                    if (iconBmp != null && !iconBmp.isRecycled) {
+                        tempRect.set(box.centerX - r, cy - r, box.centerX + r, cy + r)
+                        iconClipPath.reset()
+                        iconClipPath.addRoundRect(tempRect, r * 0.45f, r * 0.45f, Path.Direction.CW)
+                        canvas.withSave {
+                            clipPath(iconClipPath)
+                            drawBitmap(iconBmp, null, tempRect, null)
+                        }
+                    } else {
+                        fillPaint.color = Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent))
+                        canvas.drawCircle(box.centerX, cy, r, fillPaint)
+                        val initials = item.label.trim().take(2).uppercase(Locale.getDefault()).ifBlank { "?" }
+                        labelPaint.color = primary
+                        labelPaint.textSize = 11f * density * scale
+                        canvas.drawText(initials, box.centerX, cy + 4f * density, labelPaint)
+                    }
+                }
+            }
+
+            if (showLabels) {
+                val maxChars = (box.width / (6.2f * density)).toInt().coerceIn(5, 14)
+                val itemLabel = item.label.ifBlank { item.utilityAction?.displayName ?: "App" }
+                labelPaint.color = primary
+                labelPaint.textSize = 9.5f * density * scale
+                canvas.drawText(truncate(itemLabel, maxChars), box.centerX, box.bottom - 2.5f * density, labelPaint)
+            }
+        }
+
+        if (layout.overflowCount > 0 && layout.slotRects.isNotEmpty()) {
+            val box = layout.slotRects.last()
+            val iconAreaH = (box.height - labelReserve).coerceAtLeast(12f * density)
+            val r = (min(box.width, iconAreaH) * 0.34f).coerceIn(12f * density, maxAutoR)
+            val cy = box.y + iconAreaH * 0.5f
+
+            fillPaint.color = Color.argb(128, 38, 42, 52)
+            canvas.drawCircle(box.centerX, cy, r, fillPaint)
+            ringPaint.strokeWidth = (1.25f * density).coerceAtLeast(1f)
+            ringPaint.color = Color.argb(200, Color.red(accent), Color.green(accent), Color.blue(accent))
+            canvas.drawCircle(box.centerX, cy, r - ringPaint.strokeWidth * 0.5f, ringPaint)
+
+            labelPaint.color = Color.WHITE
+            labelPaint.textSize = (r * 0.72f).coerceIn(10f * density, 14f * density)
+            canvas.drawText("+${layout.overflowCount}", box.centerX, cy + labelPaint.textSize * 0.35f, labelPaint)
+
+            if (showLabels) {
+                labelPaint.color = primary
+                labelPaint.textSize = 9.5f * density * scale
+                canvas.drawText("More", box.centerX, box.bottom - 2.5f * density, labelPaint)
             }
         }
     }
 
-    private fun utilityGlyph(action: UtilityAction): String = when (action) {
-        UtilityAction.FLASHLIGHT -> "⚡"
-        UtilityAction.WIFI_PANEL -> "◈"
-        UtilityAction.BLUETOOTH_SETTINGS -> "ᛒ"
-        UtilityAction.VOLUME_PANEL -> "♪"
-        UtilityAction.SYSTEM_SETTINGS -> "⚙"
-        UtilityAction.CAMERA -> "◉"
-        UtilityAction.GLASS_EDITOR -> "✎"
-        UtilityAction.OPEN_MEDIA_HUB -> "♫"
-        UtilityAction.OPEN_WEATHER -> "☀"
-        UtilityAction.OPEN_NOTIFICATIONS -> "🔔"
-        UtilityAction.OPEN_SYSTEM_STATS -> "⚡"
-        UtilityAction.OPEN_CALENDAR -> "📅"
-        UtilityAction.OPEN_NOTES -> "📝"
+    private fun drawGlobalSearch(
+        canvas: Canvas,
+        module: ModuleInstance,
+        rect: CanvasRect,
+        density: Float,
+        scale: Float,
+        primary: Int,
+        secondary: Int,
+        accent: Int
+    ) {
+        val pad = 14f * density
+        val iconR = (min(rect.height * 0.24f, 11f * density)).coerceAtLeast(8f * density)
+        val iconCx = rect.x + pad + iconR
+        val iconCy = rect.centerY
+        UtilityIconRenderer.drawSearchGlyph(canvas, iconCx, iconCy, iconR, accent)
+
+        val badgeR = 8f * density
+        val badgeGap = 5f * density
+        val badgesWidth = if (rect.width >= 210f * density) {
+            (badgeR * 2f) * 3f + badgeGap * 2f + 8f * density
+        } else {
+            0f
+        }
+
+        val textLeft = iconCx + iconR + 10f * density
+        val availableTextW = (rect.right - pad - badgesWidth - textLeft).coerceAtLeast(30f * density)
+        val maxChars = (availableTextW / (6.8f * density * scale)).toInt().coerceIn(8, 38)
+        val placeholder = module.styleOverride.customTitle?.takeIf { it.isNotBlank() }
+            ?: module.config.searchPlaceholder.ifBlank { "Search apps, files, or Chrome..." }
+
+        val prevAlign = bodyPaint.textAlign
+        bodyPaint.textAlign = Paint.Align.LEFT
+        bodyPaint.color = secondary
+        bodyPaint.textSize = (13f * density * scale).coerceAtMost(rect.height * 0.42f)
+        canvas.drawText(
+            truncate(placeholder, maxChars),
+            textLeft,
+            rect.centerY + bodyPaint.textSize * 0.35f,
+            bodyPaint
+        )
+        bodyPaint.textAlign = prevAlign
+
+        if (badgesWidth > 0f) {
+            val labels = listOf("W", "A", "F")
+            var bx = rect.right - pad - badgeR
+            for (i in labels.indices.reversed()) {
+                fillPaint.color = Color.argb(46, 255, 255, 255)
+                canvas.drawCircle(bx, rect.centerY, badgeR, fillPaint)
+                labelPaint.color = primary
+                labelPaint.textSize = 8.5f * density
+                canvas.drawText(labels[i], bx, rect.centerY + 3f * density, labelPaint)
+                bx -= (badgeR * 2f + badgeGap)
+            }
+        }
     }
 
     private fun drawAppFolder(
