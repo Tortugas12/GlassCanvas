@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
@@ -69,16 +70,38 @@ class CanvasSceneRenderer(
         val w = params.widthPx.coerceAtLeast(1)
         val h = params.heightPx.coerceAtLeast(1)
         val bg = params.preset.background
+        val weatherMode = AgslShaders.weatherModeFor(params.telemetry.weather.snapshot)
+        val accentArgb = params.preset.theme.accentArgb.toInt()
 
         val activeBackdropNode: RenderNode? = if (canvas.isHardwareAccelerated) {
             backdropNode.setPosition(0, 0, w, h)
             val rec = backdropNode.beginRecording(w, h)
-            drawBackground(rec, w.toFloat(), h.toFloat(), bg, params.timeSec, params.parallaxX, params.parallaxY)
+            drawBackground(
+                canvas = rec,
+                width = w.toFloat(),
+                height = h.toFloat(),
+                config = bg,
+                timeSec = params.timeSec,
+                parallaxX = params.parallaxX,
+                parallaxY = params.parallaxY,
+                weatherMode = weatherMode,
+                accentArgb = accentArgb
+            )
             backdropNode.endRecording()
             canvas.drawRenderNode(backdropNode)
             backdropNode
         } else {
-            drawBackground(canvas, w.toFloat(), h.toFloat(), bg, params.timeSec, params.parallaxX, params.parallaxY)
+            drawBackground(
+                canvas = canvas,
+                width = w.toFloat(),
+                height = h.toFloat(),
+                config = bg,
+                timeSec = params.timeSec,
+                parallaxX = params.parallaxX,
+                parallaxY = params.parallaxY,
+                weatherMode = weatherMode,
+                accentArgb = accentArgb
+            )
             null
         }
 
@@ -114,7 +137,7 @@ class CanvasSceneRenderer(
         }
         cardRenderer.pruneNodes(activeModuleIds)
 
-        params.ripple?.let { drawRipple(canvas, it, params.timeSec, params.density, params.preset.theme.accentArgb.toInt()) }
+        params.ripple?.let { drawRipple(canvas, it, params.timeSec, params.density, accentArgb) }
     }
 
     private fun drawBackground(
@@ -124,9 +147,30 @@ class CanvasSceneRenderer(
         config: BackgroundConfig,
         timeSec: Float,
         parallaxX: Float,
-        parallaxY: Float
+        parallaxY: Float,
+        weatherMode: Float,
+        accentArgb: Int
     ) {
         when (config.type) {
+            BackgroundType.OLED_PURE_BLACK -> {
+                bgPaint.shader = null
+                bgPaint.color = Color.BLACK
+                canvas.drawRect(0f, 0f, width, height, bgPaint)
+                if (config.oledEdgeGlow) {
+                    val glowColor = Color.argb(46, Color.red(accentArgb), Color.green(accentArgb), Color.blue(accentArgb))
+                    val midColor = Color.argb(14, Color.red(accentArgb), Color.green(accentArgb), Color.blue(accentArgb))
+                    bgPaint.shader = RadialGradient(
+                        width * 0.5f,
+                        height * 1.04f,
+                        max(width, height) * 0.65f,
+                        intArrayOf(glowColor, midColor, Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(0f, 0f, width, height, bgPaint)
+                    bgPaint.shader = null
+                }
+            }
             BackgroundType.SOLID_COLOR -> {
                 bgPaint.shader = null
                 bgPaint.color = config.primaryColorArgb.toInt()
@@ -146,7 +190,11 @@ class CanvasSceneRenderer(
             }
             BackgroundType.AURORA_SHADER,
             BackgroundType.LIQUID_GLASS,
-            BackgroundType.MESH_GRADIENT -> {
+            BackgroundType.MESH_GRADIENT,
+            BackgroundType.WEATHER_LIVE,
+            BackgroundType.PRISM_CAUSTICS,
+            BackgroundType.CYBER_TOPO,
+            BackgroundType.SILK_RIBBONS -> {
                 val program = AgslShaders.programFor(config.type)
                 val shader = if (program != null && canvas.isHardwareAccelerated) {
                     obtainShader(program)
@@ -155,7 +203,17 @@ class CanvasSceneRenderer(
                 }
                 if (shader != null) {
                     val updated = runCatching {
-                        AgslShaders.updateUniforms(shader, width, height, timeSec, parallaxX, parallaxY, config)
+                        AgslShaders.updateUniforms(
+                            shader = shader,
+                            width = width,
+                            height = height,
+                            timeSec = timeSec,
+                            parallaxX = parallaxX,
+                            parallaxY = parallaxY,
+                            config = config,
+                            program = program,
+                            weatherMode = weatherMode
+                        )
                     }.isSuccess
                     if (updated) {
                         bgPaint.shader = shader
@@ -170,10 +228,12 @@ class CanvasSceneRenderer(
             }
         }
 
-        val dim = config.dimAlpha.coerceIn(0f, 0.85f)
-        if (dim > 0.005f) {
-            scrimPaint.color = Color.argb((dim * 255f).roundToInt(), 0, 0, 0)
-            canvas.drawRect(0f, 0f, width, height, scrimPaint)
+        if (config.type != BackgroundType.OLED_PURE_BLACK) {
+            val dim = config.dimAlpha.coerceIn(0f, 0.85f)
+            if (dim > 0.005f) {
+                scrimPaint.color = Color.argb((dim * 255f).roundToInt(), 0, 0, 0)
+                canvas.drawRect(0f, 0f, width, height, scrimPaint)
+            }
         }
     }
 

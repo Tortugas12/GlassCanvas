@@ -101,6 +101,15 @@
             android:taskAffinity="com.glasscanvas.app.overlay"
             android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
 
+        <activity
+            android:name=".ui.sheets.NotesSheetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.glasscanvas.app.overlay"
+            android:theme="@style/Theme.GlassCanvas.TranslucentSheet" />
+
         <service
             android:name=".data.telemetry.GlassNotificationListenerService"
             android:exported="true"

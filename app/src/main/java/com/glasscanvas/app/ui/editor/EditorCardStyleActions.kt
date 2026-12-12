@@ -18,7 +18,8 @@ object EditorCardStyleActions {
             cardAlpha = ov.customAlpha ?: preset.theme.cardAlpha,
             cornerRadiusDp = ov.customCornerRadiusDp ?: preset.theme.cornerRadiusDp,
             cardTintArgb = ov.customTintArgb ?: preset.theme.cardTintArgb,
-            accentArgb = ov.customAccentArgb ?: preset.theme.accentArgb
+            accentArgb = ov.customAccentArgb ?: preset.theme.accentArgb,
+            glowEnabled = ov.customGlowEnabled ?: preset.theme.glowEnabled
         )
         fun clearSurfaceOverrides(mod: ModuleInstance): ModuleInstance = mod.copy(
             styleOverride = mod.styleOverride.copy(
@@ -27,6 +28,7 @@ object EditorCardStyleActions {
                 customCornerRadiusDp = null,
                 customTintArgb = null,
                 customAccentArgb = null,
+                customGlowEnabled = null,
                 showBorder = ov.showBorder
             )
         )

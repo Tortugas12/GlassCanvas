@@ -33,6 +33,7 @@ class EditorViewModel(
     private val undoStack = ArrayDeque<PresetConfig>()
     private val redoStack = ArrayDeque<PresetConfig>()
     private var preGesturePreset: PresetConfig? = null
+    private var rawGestureRect: CanvasRect? = null
 
     fun observeSources(telemetryFlow: StateFlow<TelemetrySnapshot>? = null) {
         scope.launch {
@@ -150,20 +151,28 @@ class EditorViewModel(
     }
 
     fun beginGesture() {
-        preGesturePreset = _state.value.preset
+        val s = _state.value
+        preGesturePreset = s.preset
+        rawGestureRect = s.selectedModule?.bounds?.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
     }
 
     fun dragSelected(dxPx: Float, dyPx: Float) {
         val s = _state.value
         val mod = s.selectedModule ?: return
         if (mod.locked) return
-        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
-        val raw = rect.copy(x = rect.x + dxPx, y = rect.y + dyPx)
+        val baseRect = rawGestureRect ?: mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val maxX = (s.canvasWidthPx - baseRect.width).coerceAtLeast(0f)
+        val maxY = (s.canvasHeightPx - baseRect.height).coerceAtLeast(0f)
+        val updatedRaw = baseRect.copy(
+            x = (baseRect.x + dxPx).coerceIn(0f, maxX),
+            y = (baseRect.y + dyPx).coerceIn(0f, maxY)
+        )
+        rawGestureRect = updatedRaw
         val siblings = s.activeModules.filter { it.id != mod.id && it.visible }
             .map { it.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx) }
         val snap = s.preset.snapSettings
         val result = SnapEngine.snapDrag(
-            raw = raw,
+            raw = updatedRaw,
             canvasW = s.canvasWidthPx,
             canvasH = s.canvasHeightPx,
             safeArea = s.safeAreaPx,
@@ -181,15 +190,37 @@ class EditorViewModel(
         val s = _state.value
         val mod = s.selectedModule ?: return
         if (mod.locked) return
-        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val baseRect = rawGestureRect ?: mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val minSize = SnapEngine.MIN_MODULE_SIZE_PX
+        var left = baseRect.x
+        var top = baseRect.y
+        var right = baseRect.right
+        var bottom = baseRect.bottom
+        when (handle) {
+            ResizeHandle.TOP_LEFT -> { left += dxPx; top += dyPx }
+            ResizeHandle.TOP -> { top += dyPx }
+            ResizeHandle.TOP_RIGHT -> { right += dxPx; top += dyPx }
+            ResizeHandle.RIGHT -> { right += dxPx }
+            ResizeHandle.BOTTOM_RIGHT -> { right += dxPx; bottom += dyPx }
+            ResizeHandle.BOTTOM -> { bottom += dyPx }
+            ResizeHandle.BOTTOM_LEFT -> { left += dxPx; bottom += dyPx }
+            ResizeHandle.LEFT -> { left += dxPx }
+        }
+        left = left.coerceIn(0f, (right - minSize).coerceAtLeast(0f))
+        right = right.coerceIn((left + minSize).coerceAtMost(s.canvasWidthPx), s.canvasWidthPx)
+        top = top.coerceIn(0f, (bottom - minSize).coerceAtLeast(0f))
+        bottom = bottom.coerceIn((top + minSize).coerceAtMost(s.canvasHeightPx), s.canvasHeightPx)
+        val updatedRaw = CanvasRect(left, top, right - left, bottom - top)
+        rawGestureRect = updatedRaw
+
         val siblings = s.activeModules.filter { it.id != mod.id && it.visible }
             .map { it.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx) }
         val snap = s.preset.snapSettings
         val result = SnapEngine.snapResize(
-            original = rect,
+            original = updatedRaw,
             handle = handle,
-            dx = dxPx,
-            dy = dyPx,
+            dx = 0f,
+            dy = 0f,
             canvasW = s.canvasWidthPx,
             canvasH = s.canvasHeightPx,
             safeArea = s.safeAreaPx,
@@ -205,6 +236,7 @@ class EditorViewModel(
     fun endGesture() {
         val before = preGesturePreset
         preGesturePreset = null
+        rawGestureRect = null
         val after = _state.value.preset
         if (before != null && before != after) {
             pushUndo(before)
@@ -284,6 +316,20 @@ class EditorViewModel(
     fun updateTheme(transform: (ThemeConfig) -> ThemeConfig) {
         val current = _state.value.preset
         commitPresetChange(current.copy(theme = transform(current.theme)))
+    }
+
+    fun applyThemePack(
+        pack: com.glasscanvas.app.domain.template.ThemePackPreset,
+        applyBackground: Boolean
+    ) {
+        val current = _state.value.preset
+        commitPresetChange(
+            current.copy(
+                theme = pack.theme,
+                background = if (applyBackground) pack.background else current.background
+            )
+        )
+        setStatusBanner("Applied ${pack.name}")
     }
 
     fun applySelectedStyleToAll() {

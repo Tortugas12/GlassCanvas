@@ -13,6 +13,11 @@ enum class BackgroundType {
     AURORA_SHADER,
     MESH_GRADIENT,
     LIQUID_GLASS,
+    OLED_PURE_BLACK,
+    WEATHER_LIVE,
+    PRISM_CAUSTICS,
+    CYBER_TOPO,
+    SILK_RIBBONS,
     SOLID_COLOR,
     CUSTOM_IMAGE
 }
@@ -39,7 +44,8 @@ data class ThemeConfig(
     val useDarkGlass: Boolean = true,
     val fontScale: Float = 1.0f,
     val fontFamily: FontFamilyChoice = FontFamilyChoice.SANS,
-    val textAlign: TextAlignChoice = TextAlignChoice.LEFT
+    val textAlign: TextAlignChoice = TextAlignChoice.LEFT,
+    val glowEnabled: Boolean = false
 )
 
 @Serializable
@@ -50,7 +56,8 @@ data class BackgroundConfig(
     val tertiaryColorArgb: Long = 0xFF0F766EL,
     val imageUri: String? = null,
     val animationSpeed: Float = 1.0f,
-    val dimAlpha: Float = 0.12f
+    val dimAlpha: Float = 0.12f,
+    val oledEdgeGlow: Boolean = false
 )
 
 @Serializable

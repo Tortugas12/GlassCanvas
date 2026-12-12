@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.GlassWallpaperService
 import java.net.URI
 
 data class InstalledAppEntry(
@@ -97,11 +98,27 @@ class QuickDockResolver(context: Context) {
     fun launchDockItem(
         context: Context,
         item: DockItem,
-        utilityExecutor: DockUtilityExecutor? = null
+        utilityExecutor: DockUtilityExecutor? = null,
+        moduleId: String? = null,
+        profileName: String? = null,
+        originX: Float = 0.5f,
+        originY: Float = 0.5f
     ): Boolean {
+        if (item.itemType == DockItemType.FOLDER) {
+            val intent = Intent().apply {
+                setClassName(context.packageName, GlassWallpaperService.SHEET_FOLDER)
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                putExtra(GlassWallpaperService.EXTRA_MODULE_ID, moduleId)
+                putExtra(GlassWallpaperService.EXTRA_PROFILE, profileName)
+                putExtra(GlassWallpaperService.EXTRA_DOCK_ITEM_ID, item.id)
+                putExtra(GlassWallpaperService.EXTRA_ORIGIN_X, originX)
+                putExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, originY)
+            }
+            return BalLaunchHelper.startActivitySafely(context, intent)
+        }
         if (item.itemType == DockItemType.UTILITY) {
             val action = item.utilityAction ?: return false
-            return utilityExecutor?.execute(action) ?: false
+            return utilityExecutor?.execute(action, originX, originY) ?: false
         }
 
         val pkg = item.packageName?.takeIf { it.isNotBlank() }

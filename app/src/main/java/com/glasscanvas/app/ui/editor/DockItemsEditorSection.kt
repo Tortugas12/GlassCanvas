@@ -41,7 +41,8 @@ import java.util.UUID
 private enum class DockAddMode(val label: String) {
     APP("App"),
     SHORTCUT("Shortcut"),
-    UTILITY("Utility")
+    UTILITY("Utility"),
+    FOLDER("Folder")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -51,12 +52,15 @@ fun DockItemsEditorSection(
     installedApps: List<InstalledAppEntry>,
     accentColor: Color,
     onItemsChanged: (List<DockItem>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    allowNestedFolders: Boolean = true
 ) {
     var addMode by remember { mutableStateOf(DockAddMode.APP) }
     var appQuery by remember { mutableStateOf("") }
     var shortcutLabel by remember { mutableStateOf("") }
     var shortcutUrl by remember { mutableStateOf("") }
+    var folderLabel by remember { mutableStateOf("") }
+    var expandedFolderId by remember { mutableStateOf<String?>(null) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -77,61 +81,95 @@ fun DockItemsEditorSection(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items.forEachIndexed { index, item ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    val isFolder = item.itemType == DockItemType.FOLDER
+                    val isExpanded = isFolder && expandedFolderId == item.id
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0x18FFFFFF), RoundedCornerShape(10.dp))
                             .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.label.ifBlank { item.packageName ?: item.url.orEmpty() },
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = item.itemType.name,
-                                color = Color(0x99FFFFFF),
-                                fontSize = 10.sp
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.label.ifBlank { item.packageName ?: item.url.orEmpty() },
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isFolder) "FOLDER (${item.folderItems.size})" else item.itemType.name,
+                                    color = Color(0x99FFFFFF),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isFolder && allowNestedFolders) {
+                                    TextButton(
+                                        onClick = { expandedFolderId = if (isExpanded) null else item.id }
+                                    ) {
+                                        Text(if (isExpanded) "Done" else "Edit", color = accentColor, fontSize = 11.sp)
+                                    }
+                                }
+                                TextButton(
+                                    enabled = index > 0,
+                                    onClick = {
+                                        val mutable = items.toMutableList()
+                                        val moved = mutable.removeAt(index)
+                                        mutable.add(index - 1, moved)
+                                        onItemsChanged(mutable)
+                                    }
+                                ) { Text("↑", color = if (index > 0) Color.White else Color(0x44FFFFFF)) }
+                                TextButton(
+                                    enabled = index < items.lastIndex,
+                                    onClick = {
+                                        val mutable = items.toMutableList()
+                                        val moved = mutable.removeAt(index)
+                                        mutable.add(index + 1, moved)
+                                        onItemsChanged(mutable)
+                                    }
+                                ) { Text("↓", color = if (index < items.lastIndex) Color.White else Color(0x44FFFFFF)) }
+                                TextButton(
+                                    onClick = {
+                                        if (expandedFolderId == item.id) expandedFolderId = null
+                                        onItemsChanged(items.filterIndexed { i, _ -> i != index })
+                                    }
+                                ) { Text("×", color = Color(0xFFFF8A80)) }
+                            }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                enabled = index > 0,
-                                onClick = {
-                                    val mutable = items.toMutableList()
-                                    val moved = mutable.removeAt(index)
-                                    mutable.add(index - 1, moved)
-                                    onItemsChanged(mutable)
-                                }
-                            ) { Text("↑", color = if (index > 0) Color.White else Color(0x44FFFFFF)) }
-                            TextButton(
-                                enabled = index < items.lastIndex,
-                                onClick = {
-                                    val mutable = items.toMutableList()
-                                    val moved = mutable.removeAt(index)
-                                    mutable.add(index + 1, moved)
-                                    onItemsChanged(mutable)
-                                }
-                            ) { Text("↓", color = if (index < items.lastIndex) Color.White else Color(0x44FFFFFF)) }
-                            TextButton(
-                                onClick = {
-                                    onItemsChanged(items.filterIndexed { i, _ -> i != index })
-                                }
-                            ) { Text("×", color = Color(0xFFFF8A80)) }
+
+                        if (isExpanded && allowNestedFolders) {
+                            DockItemsEditorSection(
+                                items = item.folderItems,
+                                installedApps = installedApps,
+                                accentColor = accentColor,
+                                onItemsChanged = { subItems ->
+                                    onItemsChanged(
+                                        items.map { if (it.id == item.id) it.copy(folderItems = subItems) else it }
+                                    )
+                                },
+                                allowNestedFolders = false,
+                                modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 6.dp)
+                            )
                         }
                     }
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            DockAddMode.entries.forEach { mode ->
+        val visibleModes = if (allowNestedFolders) DockAddMode.entries else DockAddMode.entries.filter { it != DockAddMode.FOLDER }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            visibleModes.forEach { mode ->
                 FilterChip(
                     selected = addMode == mode,
                     onClick = { addMode = mode },
@@ -231,28 +269,77 @@ fun DockItemsEditorSection(
                 }
             }
             DockAddMode.UTILITY -> {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    UtilityAction.entries.forEach { action ->
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                onItemsChanged(
-                                    items + DockItem(
-                                        id = UUID.randomUUID().toString(),
-                                        label = action.displayName,
-                                        itemType = DockItemType.UTILITY,
-                                        utilityAction = action
-                                    )
-                                )
-                            },
-                            label = { Text("+ ${action.displayName}", fontSize = 12.sp) }
+                val popups = remember { UtilityAction.entries.filter { it.isPopupLauncher } }
+                val deviceUtils = remember { UtilityAction.entries.filter { !it.isPopupLauncher } }
+                Text("Popups", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                UtilityChipGroup(popups) { action ->
+                    onItemsChanged(
+                        items + DockItem(
+                            id = UUID.randomUUID().toString(),
+                            label = action.displayName,
+                            itemType = DockItemType.UTILITY,
+                            utilityAction = action
                         )
-                    }
+                    )
+                }
+                Text("Device Utilities", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                UtilityChipGroup(deviceUtils) { action ->
+                    onItemsChanged(
+                        items + DockItem(
+                            id = UUID.randomUUID().toString(),
+                            label = action.displayName,
+                            itemType = DockItemType.UTILITY,
+                            utilityAction = action
+                        )
+                    )
                 }
             }
+            DockAddMode.FOLDER -> {
+                OutlinedTextField(
+                    value = folderLabel,
+                    onValueChange = { folderLabel = it },
+                    label = { Text("Folder Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = folderLabel.isNotBlank(),
+                    onClick = {
+                        val newFolder = DockItem(
+                            id = UUID.randomUUID().toString(),
+                            label = folderLabel.trim(),
+                            itemType = DockItemType.FOLDER,
+                            folderItems = emptyList()
+                        )
+                        onItemsChanged(items + newFolder)
+                        expandedFolderId = newFolder.id
+                        folderLabel = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Add Folder")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UtilityChipGroup(
+    actions: List<UtilityAction>,
+    onSelect: (UtilityAction) -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        actions.forEach { action ->
+            FilterChip(
+                selected = false,
+                onClick = { onSelect(action) },
+                label = { Text("+ ${action.displayName}", fontSize = 12.sp) }
+            )
         }
     }
 }

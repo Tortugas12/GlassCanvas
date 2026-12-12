@@ -3,6 +3,7 @@ package com.glasscanvas.app
 import android.app.Application
 import com.glasscanvas.app.data.db.GlassCanvasDatabase
 import com.glasscanvas.app.data.prefs.DeviceDisplayPreferences
+import com.glasscanvas.app.data.prefs.PinnedNotesStore
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.DeviceDisplayInspector
 import com.glasscanvas.app.data.telemetry.DockIconCache
@@ -29,6 +30,10 @@ class GlassCanvasApp : Application() {
 
     val displayPreferences: DeviceDisplayPreferences by lazy {
         DeviceDisplayPreferences(this)
+    }
+
+    val pinnedNotesStore: PinnedNotesStore by lazy {
+        PinnedNotesStore(this)
     }
 
     val presetRepository: PresetRepository by lazy {

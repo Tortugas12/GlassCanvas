@@ -15,6 +15,7 @@ import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.ProfileClassifier
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.DockItem
+import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
@@ -82,7 +83,12 @@ object WallpaperTouchGuard {
         return when (bgType) {
             BackgroundType.AURORA_SHADER,
             BackgroundType.LIQUID_GLASS,
-            BackgroundType.MESH_GRADIENT -> true
+            BackgroundType.MESH_GRADIENT,
+            BackgroundType.WEATHER_LIVE,
+            BackgroundType.PRISM_CAUSTICS,
+            BackgroundType.CYBER_TOPO,
+            BackgroundType.SILK_RIBBONS -> true
+            BackgroundType.OLED_PURE_BLACK,
             BackgroundType.SOLID_COLOR,
             BackgroundType.CUSTOM_IMAGE -> false
         }
@@ -393,7 +399,7 @@ class GlassWallpaperService : WallpaperService() {
             updateFrameLoopState()
             when (target) {
                 is WallpaperTapTarget.MediaControl -> handleMediaControl(target.action)
-                is WallpaperTapTarget.DockSlot -> launchDockItem(target.item)
+                is WallpaperTapTarget.DockSlot -> launchDockItem(target.module, target.item, x, y)
                 is WallpaperTapTarget.ModuleBody -> handleModuleTap(target, x, y)
             }
         }
@@ -406,8 +412,18 @@ class GlassWallpaperService : WallpaperService() {
             }
         }
 
-        private fun launchDockItem(item: DockItem) {
-            app.quickDockResolver.launchDockItem(applicationContext, item, app.dockUtilityExecutor)
+        private fun launchDockItem(module: ModuleInstance, item: DockItem, tapX: Float, tapY: Float) {
+            val originX = if (surfaceWidth > 0) (tapX / surfaceWidth.toFloat()).coerceIn(0f, 1f) else 0.5f
+            val originY = if (surfaceHeight > 0) (tapY / surfaceHeight.toFloat()).coerceIn(0f, 1f) else 0.5f
+            app.quickDockResolver.launchDockItem(
+                context = applicationContext,
+                item = item,
+                utilityExecutor = app.dockUtilityExecutor,
+                moduleId = module.id,
+                profileName = currentProfile.name,
+                originX = originX,
+                originY = originY
+            )
         }
 
         private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody, tapX: Float, tapY: Float) {
@@ -431,6 +447,7 @@ class GlassWallpaperService : WallpaperService() {
     companion object {
         const val EXTRA_MODULE_ID = "extra_module_id"
         const val EXTRA_PROFILE = "extra_profile"
+        const val EXTRA_DOCK_ITEM_ID = "extra_dock_item_id"
         const val EXTRA_ORIGIN_X = "extra_origin_x"
         const val EXTRA_ORIGIN_Y = "extra_origin_y"
         const val SHEET_NOTIFICATIONS = "com.glasscanvas.app.ui.sheets.NotificationsSheetActivity"
@@ -439,6 +456,7 @@ class GlassWallpaperService : WallpaperService() {
         const val SHEET_SYSTEM_STATS = "com.glasscanvas.app.ui.sheets.SystemStatsSheetActivity"
         const val SHEET_MEDIA_HUB = "com.glasscanvas.app.ui.sheets.MediaHubSheetActivity"
         const val SHEET_CLOCK_DETAIL = "com.glasscanvas.app.ui.sheets.ClockDetailSheetActivity"
+        const val SHEET_NOTES = "com.glasscanvas.app.ui.sheets.NotesSheetActivity"
 
         fun sheetClassNameFor(type: ModuleType): String = when (type) {
             ModuleType.NOTIFICATIONS -> SHEET_NOTIFICATIONS

@@ -58,18 +58,28 @@ data class ModuleBounds(
 enum class DockItemType {
     APP,
     SHORTCUT,
-    UTILITY
+    UTILITY,
+    FOLDER
 }
 
 @Serializable
-enum class UtilityAction(val displayName: String) {
+enum class UtilityAction(
+    val displayName: String,
+    val isPopupLauncher: Boolean = false
+) {
     FLASHLIGHT("Flashlight"),
     WIFI_PANEL("Wi-Fi & Internet"),
     BLUETOOTH_SETTINGS("Bluetooth"),
     VOLUME_PANEL("Volume & Sound"),
     SYSTEM_SETTINGS("Settings"),
     CAMERA("Camera"),
-    GLASS_EDITOR("GlassCanvas Editor")
+    GLASS_EDITOR("GlassCanvas Editor"),
+    OPEN_MEDIA_HUB("Media Hub", isPopupLauncher = true),
+    OPEN_WEATHER("Weather Forecast", isPopupLauncher = true),
+    OPEN_NOTIFICATIONS("Notifications", isPopupLauncher = true),
+    OPEN_SYSTEM_STATS("System Stats", isPopupLauncher = true),
+    OPEN_CALENDAR("Month Calendar", isPopupLauncher = true),
+    OPEN_NOTES("Pinned Notes", isPopupLauncher = true)
 }
 
 @Serializable
@@ -100,7 +110,8 @@ data class ModuleStyleOverride(
     val customTextSecondaryArgb: Long? = null,
     val customFontScale: Float? = null,
     val customFontFamily: FontFamilyChoice? = null,
-    val textAlign: TextAlignChoice? = null
+    val textAlign: TextAlignChoice? = null,
+    val customGlowEnabled: Boolean? = null
 )
 
 @Serializable
@@ -111,7 +122,8 @@ data class DockItem(
     val url: String? = null,
     val iconKey: String? = null,
     val itemType: DockItemType = DockItemType.APP,
-    val utilityAction: UtilityAction? = null
+    val utilityAction: UtilityAction? = null,
+    val folderItems: List<DockItem> = emptyList()
 )
 
 @Serializable
@@ -129,7 +141,9 @@ data class ModuleConfig(
     val showBatteryWattage: Boolean = true,
     val showRam: Boolean = true,
     val showStorage: Boolean = true,
-    val showThermal: Boolean = true
+    val showThermal: Boolean = true,
+    val dockIconSizeDp: Float = 0f,
+    val showWeatherSymbol: Boolean = true
 )
 
 @Serializable

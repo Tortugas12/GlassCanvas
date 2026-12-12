@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +42,7 @@ import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.domain.model.ThemeConfig
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
+import com.glasscanvas.app.engine.WeatherSymbolRenderer
 import com.glasscanvas.app.ui.editor.WeatherCityPickerSection
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -234,31 +239,48 @@ class WeatherForecastSheetActivity : ComponentActivity() {
 
                     if (snap != null) {
                         val unit = if (snap.useFahrenheit) "°F" else "°C"
-                        Column(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
                                 .padding(14.dp)
                         ) {
-                            Text(
-                                text = "${snap.temperature.roundToInt()}$unit • ${snap.condition.label}",
-                                color = Color.White,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Feels like %.0f%s • Humidity %d%% • Wind %.0f",
-                                    snap.apparentTemperature,
-                                    unit,
-                                    snap.humidityPercent,
-                                    snap.windSpeed
-                                ),
-                                color = Color(0xCCFFFFFF),
-                                fontSize = 12.sp
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${snap.temperature.roundToInt()}$unit • ${snap.condition.label}",
+                                    color = Color.White,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "Feels like %.0f%s • Humidity %d%% • Wind %.0f",
+                                        snap.apparentTemperature,
+                                        unit,
+                                        snap.humidityPercent,
+                                        snap.windSpeed
+                                    ),
+                                    color = Color(0xCCFFFFFF),
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Canvas(modifier = Modifier.size(56.dp)) {
+                                drawIntoCanvas { canvas ->
+                                    WeatherSymbolRenderer.drawSymbol(
+                                        canvas = canvas.nativeCanvas,
+                                        iconKey = snap.condition.iconKey,
+                                        cx = size.width / 2f,
+                                        cy = size.height / 2f,
+                                        radius = size.minDimension * 0.44f,
+                                        accentArgb = theme.accentArgb.toInt(),
+                                        primaryArgb = theme.textPrimaryArgb.toInt()
+                                    )
+                                }
+                            }
                         }
 
                         snap.daily.take(5).forEach { day ->

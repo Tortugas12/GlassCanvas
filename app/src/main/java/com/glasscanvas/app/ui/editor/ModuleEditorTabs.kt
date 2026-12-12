@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.data.telemetry.InstalledAppEntry
 import com.glasscanvas.app.data.telemetry.LocationResolver
+import com.glasscanvas.app.data.telemetry.MediaAppInfo
 import com.glasscanvas.app.data.telemetry.WeatherRepository
 import com.glasscanvas.app.domain.model.CardStyle
 import com.glasscanvas.app.domain.model.FontFamilyChoice
@@ -44,6 +45,10 @@ internal fun ModuleContentTab(
     module: ModuleInstance,
     accentColor: Color,
     installedApps: List<InstalledAppEntry>,
+    mediaApps: List<MediaAppInfo>,
+    hiddenMediaPackages: Set<String>,
+    onUpdatePinnedMedia: (List<String>) -> Unit,
+    onUpdateHiddenMedia: (Set<String>) -> Unit,
     weatherRepository: WeatherRepository,
     locationResolver: LocationResolver,
     onMutate: ((ModuleInstance) -> ModuleInstance) -> Unit
@@ -69,11 +74,35 @@ internal fun ModuleContentTab(
 
         when (module.type) {
             ModuleType.QUICK_DOCK, ModuleType.APP_FOLDER, ModuleType.WEB_SHORTCUTS -> {
+                if (module.type == ModuleType.QUICK_DOCK) {
+                    val sizeLabel = if (module.config.dockIconSizeDp <= 0f) "Auto (≤52dp)" else "${module.config.dockIconSizeDp.toInt()} dp"
+                    Text("Icon Size: $sizeLabel", color = Color.White, fontSize = 12.sp)
+                    Slider(
+                        value = if (module.config.dockIconSizeDp <= 0f) 28f else module.config.dockIconSizeDp,
+                        onValueChange = { v ->
+                            val next = if (v < 32f) 0f else v.roundToInt().toFloat()
+                            onMutate { it.copy(config = it.config.copy(dockIconSizeDp = next)) }
+                        },
+                        valueRange = 28f..64f
+                    )
+                }
                 DockItemsEditorSection(
                     items = module.config.items,
                     installedApps = installedApps,
                     accentColor = accentColor,
-                    onItemsChanged = { items -> onMutate { it.copy(config = it.config.copy(items = items)) } }
+                    onItemsChanged = { items -> onMutate { it.copy(config = it.config.copy(items = items)) } },
+                    allowNestedFolders = module.type == ModuleType.QUICK_DOCK
+                )
+            }
+            ModuleType.MEDIA_PLAYER -> {
+                Text("Media Sources", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                MediaSourcesEditorSection(
+                    visibleApps = mediaApps,
+                    hiddenPackages = hiddenMediaPackages,
+                    installedApps = installedApps,
+                    accentColor = accentColor,
+                    onUpdatePinned = onUpdatePinnedMedia,
+                    onUpdateHidden = onUpdateHiddenMedia
                 )
             }
             ModuleType.WEATHER -> {
@@ -86,6 +115,9 @@ internal fun ModuleContentTab(
                         onMutate { it.copy(config = it.config.copy(weatherCity = city, weatherLat = lat, weatherLon = lon)) }
                     }
                 )
+                ModuleToggleRow("Show Weather Symbol", module.config.showWeatherSymbol) { v ->
+                    onMutate { it.copy(config = it.config.copy(showWeatherSymbol = v)) }
+                }
                 ModuleToggleRow("Use Fahrenheit (°F)", module.config.useFahrenheit) { v ->
                     onMutate { it.copy(config = it.config.copy(useFahrenheit = v)) }
                 }
@@ -144,6 +176,7 @@ internal fun ModuleThemeTab(
     val activeAlpha = ov.customAlpha ?: theme.cardAlpha
     val activeCorner = ov.customCornerRadiusDp ?: theme.cornerRadiusDp
     val activeAccent = ov.customAccentArgb ?: theme.accentArgb
+    val activeGlow = ov.customGlowEnabled ?: theme.glowEnabled
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -166,9 +199,14 @@ internal fun ModuleThemeTab(
             onValueChange = { v -> onMutate { it.copy(styleOverride = it.styleOverride.copy(customCornerRadiusDp = v)) } },
             valueRange = 0f..40f
         )
-        Text("Card Accent", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        SwatchRow(CARD_ACCENTS, activeAccent) { argb ->
-            onMutate { it.copy(styleOverride = it.styleOverride.copy(customAccentArgb = argb)) }
+        ColorHuePickerSection(
+            label = "Card Accent",
+            selectedArgb = activeAccent,
+            onColorSelected = { argb -> onMutate { it.copy(styleOverride = it.styleOverride.copy(customAccentArgb = argb)) } },
+            swatches = CARD_ACCENTS
+        )
+        ModuleToggleRow("Accent Rim Glow", activeGlow) { v ->
+            onMutate { it.copy(styleOverride = it.styleOverride.copy(customGlowEnabled = v)) }
         }
         ModuleToggleRow("Show Card Border", ov.showBorder) { v ->
             onMutate { it.copy(styleOverride = it.styleOverride.copy(showBorder = v)) }

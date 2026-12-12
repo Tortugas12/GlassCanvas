@@ -266,4 +266,80 @@ class EditorViewModelTest {
 
         assertEquals("Tokyo", vm.state.value.preset.compactModules.first().config.weatherCity)
     }
+
+    @Test
+    fun `ten consecutive 4px drags break cleanly past magnetic snap threshold`() = runTest {
+        val vm = createVm(this)
+        val mod = vm.state.value.activeModules.first()
+        vm.selectModule(mod.id)
+        // Place module flush against left edge (x = 0, a magnetic snap target)
+        vm.mutateSelectedModule {
+            it.copy(bounds = com.glasscanvas.app.domain.model.ModuleBounds(0f, 0.2f, 0.4f, 0.2f))
+        }
+        advanceUntilIdle()
+
+        vm.beginGesture()
+        repeat(10) {
+            vm.dragSelected(4f, 0f)
+        }
+        val xAfter = vm.state.value.selectedModule!!.bounds.x * 1000f
+        vm.endGesture()
+
+        assertTrue("Expected accumulated 40px drag to break 16px magnetic lock, got $xAfter", xAfter > 30f)
+    }
+
+    @Test
+    fun `ten consecutive 4px resizes break cleanly past magnetic snap threshold`() = runTest {
+        val vm = createVm(this)
+        val mod = vm.state.value.activeModules.first()
+        vm.selectModule(mod.id)
+        // Right edge at 500px (canvas center, a magnetic snap target)
+        vm.mutateSelectedModule {
+            it.copy(bounds = com.glasscanvas.app.domain.model.ModuleBounds(0.1f, 0.2f, 0.4f, 0.2f))
+        }
+        advanceUntilIdle()
+
+        vm.beginGesture()
+        repeat(10) {
+            vm.resizeSelected(ResizeHandle.RIGHT, 4f, 0f)
+        }
+        val rightAfter = vm.state.value.selectedModule!!.bounds.let { (it.x + it.width) * 1000f }
+        vm.endGesture()
+
+        assertTrue("Expected accumulated 40px resize to break 16px magnetic lock at 500px, got $rightAfter", rightAfter > 530f)
+    }
+
+    @Test
+    fun `applySelectedStyleToAll promotes customGlowEnabled to global theme`() = runTest {
+        val vm = createVm(this)
+        val mod = vm.state.value.activeModules.first()
+        vm.selectModule(mod.id)
+        vm.mutateSelectedModule {
+            it.copy(styleOverride = it.styleOverride.copy(customGlowEnabled = true))
+        }
+        advanceUntilIdle()
+
+        vm.applySelectedStyleToAll()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.preset.theme.glowEnabled)
+        assertNull(vm.state.value.selectedModule!!.styleOverride.customGlowEnabled)
+    }
+
+    @Test
+    fun `applyThemePack applies matching background only when requested`() = runTest {
+        val vm = createVm(this)
+        val originalBg = vm.state.value.preset.background
+        val pack = com.glasscanvas.app.domain.template.BuiltInThemes.all.first { it.id == "oled_obsidian" }
+
+        vm.applyThemePack(pack, applyBackground = false)
+        advanceUntilIdle()
+        assertEquals(pack.theme, vm.state.value.preset.theme)
+        assertEquals(originalBg, vm.state.value.preset.background)
+
+        vm.applyThemePack(pack, applyBackground = true)
+        advanceUntilIdle()
+        assertEquals(pack.theme, vm.state.value.preset.theme)
+        assertEquals(pack.background, vm.state.value.preset.background)
+    }
 }

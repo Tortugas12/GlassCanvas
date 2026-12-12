@@ -11,6 +11,7 @@ import androidx.core.graphics.withSave
 import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.FontFamilyChoice
 import com.glasscanvas.app.domain.model.ModuleInstance
@@ -182,8 +183,22 @@ class ModuleContentRenderer(
         telemetry: TelemetrySnapshot
     ) {
         val pad = 14f * density
-        val x = alignedX(rect, pad, alignChoice)
         val snap = telemetry.weather.snapshot
+        val showSymbol = module.config.showWeatherSymbol && rect.width >= 100f * density
+        val symbolR = if (showSymbol) {
+            min(rect.height * 0.28f, rect.width * 0.16f).coerceIn(14f * density, 32f * density)
+        } else {
+            0f
+        }
+        val symbolCx = rect.right - pad - symbolR
+        val symbolCy = rect.centerY
+
+        val x = if (showSymbol && alignChoice == TextAlignChoice.RIGHT) {
+            (symbolCx - symbolR - 8f * density).coerceAtLeast(rect.x + pad)
+        } else {
+            alignedX(rect, pad, alignChoice)
+        }
+
         val tempLabel = if (snap != null) {
             val unit = if (snap.useFahrenheit || module.config.useFahrenheit) "°F" else "°C"
             "${snap.temperature.roundToInt()}$unit"
@@ -201,9 +216,12 @@ class ModuleContentRenderer(
             ?: snap?.locationName
             ?: module.config.weatherCity.ifBlank { "Weather" }
 
+        val maxLocChars = if (showSymbol) 14 else 18
+        val maxCondChars = if (showSymbol) 15 else 20
+
         bodyPaint.color = accent
         bodyPaint.textSize = 11f * density * scale
-        canvas.drawText(truncate(locLabel, 18), x, rect.y + pad + 9f * density, bodyPaint)
+        canvas.drawText(truncate(locLabel, maxLocChars), x, rect.y + pad + 9f * density, bodyPaint)
 
         titlePaint.color = primary
         titlePaint.textSize = (rect.height * 0.34f * scale).coerceIn(16f * density, 38f * density)
@@ -211,7 +229,20 @@ class ModuleContentRenderer(
 
         bodyPaint.color = secondary
         bodyPaint.textSize = 12f * density * scale
-        canvas.drawText(truncate(condLabel, 20), x, rect.bottom - pad * 0.7f, bodyPaint)
+        canvas.drawText(truncate(condLabel, maxCondChars), x, rect.bottom - pad * 0.7f, bodyPaint)
+
+        if (showSymbol) {
+            val iconKey = snap?.condition?.iconKey ?: "partly_cloudy"
+            WeatherSymbolRenderer.drawSymbol(
+                canvas = canvas,
+                iconKey = iconKey,
+                cx = symbolCx,
+                cy = symbolCy,
+                radius = symbolR,
+                accentArgb = accent,
+                primaryArgb = primary
+            )
+        }
     }
 
     private fun drawSystemStats(
@@ -425,12 +456,21 @@ class ModuleContentRenderer(
             return
         }
         val slots = WallpaperHitTester.dockSlotRects(rect, items.size)
+        val maxAutoR = 26f * density
         labelPaint.color = primary
         labelPaint.textSize = 11f * density * scale
         slots.forEachIndexed { idx, box ->
             val item = items[idx]
-            val r = (min(box.width, box.height) * 0.30f).coerceAtLeast(10f * density)
-            val cy = box.centerY - 4f * density
+            val r = if (module.config.dockIconSizeDp > 0f) {
+                (module.config.dockIconSizeDp * 0.5f * density).coerceAtMost(min(box.width, box.height) * 0.44f)
+            } else {
+                (min(box.width, box.height) * 0.34f).coerceIn(12f * density, maxAutoR)
+            }
+            val cy = box.centerY
+            if (item.itemType == DockItemType.FOLDER) {
+                drawMiniFolderPreview(canvas, box.centerX, cy, r, item.folderItems, accent, primary, density)
+                return@forEachIndexed
+            }
             val iconBmp = dockIconCache?.getOrLoadIcon(item)
             if (iconBmp != null && !iconBmp.isRecycled) {
                 tempRect.set(box.centerX - r, cy - r, box.centerX + r, cy + r)
@@ -461,6 +501,12 @@ class ModuleContentRenderer(
         UtilityAction.SYSTEM_SETTINGS -> "⚙"
         UtilityAction.CAMERA -> "◉"
         UtilityAction.GLASS_EDITOR -> "✎"
+        UtilityAction.OPEN_MEDIA_HUB -> "♫"
+        UtilityAction.OPEN_WEATHER -> "☀"
+        UtilityAction.OPEN_NOTIFICATIONS -> "🔔"
+        UtilityAction.OPEN_SYSTEM_STATS -> "⚡"
+        UtilityAction.OPEN_CALENDAR -> "📅"
+        UtilityAction.OPEN_NOTES -> "📝"
     }
 
     private fun drawAppFolder(
@@ -475,19 +521,89 @@ class ModuleContentRenderer(
         alignChoice: TextAlignChoice
     ) {
         val pad = 12f * density
-        val x = alignedX(rect, pad, alignChoice)
+        val previewR = min(rect.height * 0.32f, rect.width * 0.18f).coerceIn(14f * density, 26f * density)
+        val previewCx = if (alignChoice == TextAlignChoice.RIGHT) {
+            rect.x + pad + previewR
+        } else {
+            rect.right - pad - previewR
+        }
+        val previewCy = rect.centerY
+        drawMiniFolderPreview(canvas, previewCx, previewCy, previewR, module.config.items, accent, primary, density)
+
+        val x = if (alignChoice == TextAlignChoice.RIGHT) {
+            rect.right - pad
+        } else if (alignChoice == TextAlignChoice.CENTER) {
+            (rect.x + previewCx - previewR - pad * 0.5f) * 0.5f + rect.x * 0.0f
+            (rect.x + pad + (previewCx - previewR - pad * 0.5f)) * 0.5f
+        } else {
+            rect.x + pad
+        }
+
         val folderTitle = module.styleOverride.customTitle?.takeIf { it.isNotBlank() }
             ?: module.config.folderName.ifBlank { "Folder" }
         titlePaint.color = primary
         titlePaint.textSize = 13f * density * scale
-        canvas.drawText(truncate(folderTitle, 18), x, rect.y + pad + 11f * density, titlePaint)
+        canvas.drawText(truncate(folderTitle, 16), x, rect.y + pad + 12f * density, titlePaint)
 
         bodyPaint.color = secondary
         bodyPaint.textSize = 11f * density * scale
-        canvas.drawText("${module.config.items.size} items • Tap to open", x, rect.bottom - pad * 0.7f, bodyPaint)
+        val count = module.config.items.size
+        val sub = if (count == 1) "1 item • Tap to open" else "$count items • Tap to open"
+        canvas.drawText(sub, x, rect.bottom - pad * 0.7f, bodyPaint)
+    }
 
-        fillPaint.color = Color.argb(85, Color.red(accent), Color.green(accent), Color.blue(accent))
-        canvas.drawCircle(rect.right - 22f * density, rect.y + 22f * density, 8f * density, fillPaint)
+    private fun drawMiniFolderPreview(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        subItems: List<DockItem>,
+        accent: Int,
+        primary: Int,
+        density: Float
+    ) {
+        val corner = r * 0.38f
+        tempRect.set(cx - r, cy - r, cx + r, cy + r)
+        fillPaint.color = Color.argb(68, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawRoundRect(tempRect, corner, corner, fillPaint)
+
+        ringPaint.strokeWidth = 1f * density
+        ringPaint.color = Color.argb(120, Color.red(primary), Color.green(primary), Color.blue(primary))
+        canvas.drawRoundRect(tempRect, corner, corner, ringPaint)
+
+        val innerPad = r * 0.24f
+        val gap = r * 0.14f
+        val cellSize = ((r * 2f - innerPad * 2f - gap) * 0.5f).coerceAtLeast(3f * density)
+        val cellR = cellSize * 0.5f
+        val startX = cx - r + innerPad + cellR
+        val startY = cy - r + innerPad + cellR
+
+        val preview = subItems.take(4)
+        for (i in 0 until 4) {
+            val col = i % 2
+            val row = i / 2
+            val subCx = startX + col * (cellSize + gap)
+            val subCy = startY + row * (cellSize + gap)
+            val subItem = preview.getOrNull(i)
+            if (subItem == null) {
+                fillPaint.color = Color.argb(32, Color.red(primary), Color.green(primary), Color.blue(primary))
+                canvas.drawCircle(subCx, subCy, cellR * 0.72f, fillPaint)
+            } else {
+                val subBmp = dockIconCache?.getOrLoadIcon(subItem)
+                if (subBmp != null && !subBmp.isRecycled) {
+                    tempRect.set(subCx - cellR, subCy - cellR, subCx + cellR, subCy + cellR)
+                    iconClipPath.reset()
+                    iconClipPath.addRoundRect(tempRect, cellR * 0.4f, cellR * 0.4f, Path.Direction.CW)
+                    canvas.withSave {
+                        clipPath(iconClipPath)
+                        drawBitmap(subBmp, null, tempRect, null)
+                    }
+                } else {
+                    fillPaint.color = Color.argb(145, Color.red(accent), Color.green(accent), Color.blue(accent))
+                    canvas.drawCircle(subCx, subCy, cellR * 0.85f, fillPaint)
+                }
+            }
+        }
     }
 
     private fun truncate(text: String, maxChars: Int): String =

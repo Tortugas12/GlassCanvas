@@ -106,19 +106,35 @@ object WallpaperHitTester {
         val paddingY = rect.height * 0.10f
         val innerW = (rect.width - paddingX * 2f).coerceAtLeast(1f)
         val innerH = (rect.height - paddingY * 2f).coerceAtLeast(1f)
-        val cols = if (rect.height > rect.width * 0.55f && itemCount > 2) {
-            2
-        } else {
-            itemCount.coerceAtMost(6)
+        val maxCols = itemCount.coerceAtMost(6)
+        var bestCols = maxCols
+        var bestScore = Float.MAX_VALUE
+        for (candidateCols in 1..maxCols) {
+            val candidateRows = ((itemCount + candidateCols - 1) / candidateCols).coerceAtLeast(1)
+            val cw = innerW / candidateCols
+            val ch = innerH / candidateRows
+            val aspect = if (cw >= ch) cw / ch else ch / cw
+            if (aspect < bestScore) {
+                bestScore = aspect
+                bestCols = candidateCols
+            }
         }
+        val cols = bestCols
         val rows = ((itemCount + cols - 1) / cols).coerceAtLeast(1)
         val cellW = innerW / cols
         val cellH = innerH / rows
+        val remainder = itemCount % cols
         return List(itemCount) { index ->
             val col = index % cols
             val row = index / cols
+            val isPartialLastRow = row == rows - 1 && remainder != 0
+            val rowOffsetX = if (isPartialLastRow) {
+                (cols - remainder) * cellW * 0.5f
+            } else {
+                0f
+            }
             CanvasRect(
-                x = rect.x + paddingX + col * cellW,
+                x = rect.x + paddingX + rowOffsetX + col * cellW,
                 y = rect.y + paddingY + row * cellH,
                 width = cellW,
                 height = cellH

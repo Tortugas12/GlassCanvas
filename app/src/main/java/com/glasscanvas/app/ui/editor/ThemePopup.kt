@@ -9,37 +9,88 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.domain.model.CardStyle
 import com.glasscanvas.app.domain.model.FontFamilyChoice
 import com.glasscanvas.app.domain.model.TextAlignChoice
 import com.glasscanvas.app.domain.model.ThemeConfig
+import com.glasscanvas.app.domain.template.BuiltInThemes
+import com.glasscanvas.app.domain.template.ThemePackPreset
 
 @Composable
 fun ThemePopup(
     theme: ThemeConfig,
     hasCustomCardOverrides: Boolean,
     onUpdateTheme: ((ThemeConfig) -> ThemeConfig) -> Unit,
+    onApplyThemePack: (ThemePackPreset, Boolean) -> Unit,
     onResetAllCardsToGlobal: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accents = listOf(0xFF7DD3FCL, 0xFF34D399L, 0xFFA78BFAL, 0xFFF472B6L, 0xFFFBBF24L, 0xFFFFFFFFL)
+    var applyMatchingBg by remember { mutableStateOf(true) }
 
     GlassPopupContainer(title = "Global Theme", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = "Premade Theme Packs", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                items(BuiltInThemes.all, key = { it.id }) { pack ->
+                    val accent = Color(pack.theme.accentArgb.toInt())
+                    val bgPreview = Color(pack.background.primaryColorArgb.toInt())
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .width(136.dp)
+                            .background(bgPreview.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                            .border(1.2.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .clickable { onApplyThemePack(pack, applyMatchingBg) }
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = pack.name,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = pack.tagline,
+                            color = accent,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Also apply matching background", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                Switch(checked = applyMatchingBg, onCheckedChange = { applyMatchingBg = it })
+            }
+
             Text(text = "Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 CardStyle.entries.forEach { style ->
@@ -58,17 +109,22 @@ fun ThemePopup(
                 }
             }
 
-            Text(text = "Accent Color", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                accents.forEach { argb ->
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .background(Color(argb.toInt()), CircleShape)
-                            .border(width = if (theme.accentArgb == argb) 2.5.dp else 1.dp, color = Color.White, shape = CircleShape)
-                            .clickable { onUpdateTheme { it.copy(accentArgb = argb) } }
-                    )
-                }
+            ColorHuePickerSection(
+                label = "Accent Color",
+                selectedArgb = theme.accentArgb,
+                onColorSelected = { argb -> onUpdateTheme { it.copy(accentArgb = argb) } }
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Accent Rim Glow", color = Color.White, fontSize = 13.sp)
+                Switch(
+                    checked = theme.glowEnabled,
+                    onCheckedChange = { enabled -> onUpdateTheme { it.copy(glowEnabled = enabled) } }
+                )
             }
 
             Text(text = "Card Opacity: ${(theme.cardAlpha * 100).toInt()}%", color = Color.White, fontSize = 12.sp)

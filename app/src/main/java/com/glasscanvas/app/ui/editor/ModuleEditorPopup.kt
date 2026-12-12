@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.data.telemetry.InstalledAppEntry
 import com.glasscanvas.app.data.telemetry.LocationResolver
+import com.glasscanvas.app.data.telemetry.MediaAppInfo
 import com.glasscanvas.app.data.telemetry.WeatherRepository
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ThemeConfig
@@ -39,6 +40,10 @@ fun ModuleEditorPopup(
     module: ModuleInstance,
     theme: ThemeConfig,
     installedApps: List<InstalledAppEntry>,
+    mediaApps: List<MediaAppInfo>,
+    hiddenMediaPackages: Set<String>,
+    onUpdatePinnedMedia: (List<String>) -> Unit,
+    onUpdateHiddenMedia: (Set<String>) -> Unit,
     weatherRepository: WeatherRepository,
     locationResolver: LocationResolver,
     onMutate: ((ModuleInstance) -> ModuleInstance) -> Unit,
@@ -97,6 +102,10 @@ fun ModuleEditorPopup(
                     module = module,
                     accentColor = accentColor,
                     installedApps = installedApps,
+                    mediaApps = mediaApps,
+                    hiddenMediaPackages = hiddenMediaPackages,
+                    onUpdatePinnedMedia = onUpdatePinnedMedia,
+                    onUpdateHiddenMedia = onUpdateHiddenMedia,
                     weatherRepository = weatherRepository,
                     locationResolver = locationResolver,
                     onMutate = onMutate

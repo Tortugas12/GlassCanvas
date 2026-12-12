@@ -9,23 +9,33 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.GlassCanvasApp
@@ -34,6 +44,8 @@ import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -103,6 +115,9 @@ class ClockDetailSheetActivity : ComponentActivity() {
             val use24Hour = module?.config?.use24HourClock ?: false
 
             var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            val today = remember(nowEpochMs / 60_000L) { LocalDate.now() }
+            var displayedMonth by remember { mutableStateOf(YearMonth.from(today)) }
+
             LaunchedEffect(Unit) {
                 while (true) {
                     nowEpochMs = System.currentTimeMillis()
@@ -116,7 +131,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
             )
 
             TranslucentSheetScaffold(
-                title = "Clock & Date",
+                title = "Clock & Calendar",
                 theme = theme,
                 onDismiss = { finishWithoutWindowTransition() },
                 originXFraction = originX,
@@ -125,7 +140,9 @@ class ClockDetailSheetActivity : ComponentActivity() {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -134,18 +151,18 @@ class ClockDetailSheetActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .background(Color(0x22FFFFFF), RoundedCornerShape(16.dp))
                             .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                            .padding(vertical = 20.dp, horizontal = 14.dp)
+                            .padding(vertical = 16.dp, horizontal = 14.dp)
                     ) {
                         Text(
                             text = state.timeText,
                             color = Color.White,
-                            fontSize = 38.sp,
+                            fontSize = 36.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = state.fullDateText,
                             color = Color(0xE6FFFFFF),
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
@@ -155,6 +172,15 @@ class ClockDetailSheetActivity : ComponentActivity() {
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+
+                    MonthCalendarCard(
+                        displayedMonth = displayedMonth,
+                        today = today,
+                        accentColor = accentColor,
+                        onPrevMonth = { displayedMonth = displayedMonth.minusMonths(1) },
+                        onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
+                        onResetToday = { displayedMonth = YearMonth.from(today) }
+                    )
 
                     Column(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -174,6 +200,117 @@ class ClockDetailSheetActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Open Clock App", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MonthCalendarCard(
+        displayedMonth: YearMonth,
+        today: LocalDate,
+        accentColor: Color,
+        onPrevMonth: () -> Unit,
+        onNextMonth: () -> Unit,
+        onResetToday: () -> Unit
+    ) {
+        val monthLabel = remember(displayedMonth) {
+            displayedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+        }
+        val firstDayOffset = displayedMonth.atDay(1).dayOfWeek.value % 7 // Sun=0..Sat=6
+        val daysInMonth = displayedMonth.lengthOfMonth()
+        val totalCells = ((firstDayOffset + daysInMonth + 6) / 7) * 7
+        val weekdays = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TextButton(onClick = onPrevMonth) {
+                    Text("<", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = monthLabel,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (displayedMonth != YearMonth.from(today)) {
+                        TextButton(onClick = onResetToday) {
+                            Text("Today", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                TextButton(onClick = onNextMonth) {
+                    Text(">", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                weekdays.forEach { day ->
+                    Text(
+                        text = day,
+                        color = Color(0x99FFFFFF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            for (rowStart in 0 until totalCells step 7) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    for (col in 0 until 7) {
+                        val cellIndex = rowStart + col
+                        val dayNum = cellIndex - firstDayOffset + 1
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 2.dp)
+                        ) {
+                            if (dayNum in 1..daysInMonth) {
+                                val cellDate = displayedMonth.atDay(dayNum)
+                                val isToday = cellDate == today
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .then(
+                                            if (isToday) {
+                                                Modifier.background(accentColor, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    Text(
+                                        text = dayNum.toString(),
+                                        color = if (isToday) Color(0xFF0A0F1A) else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

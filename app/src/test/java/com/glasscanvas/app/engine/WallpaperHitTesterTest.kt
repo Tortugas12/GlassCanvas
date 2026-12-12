@@ -215,4 +215,15 @@ class WallpaperHitTesterTest {
         assertTrue(hit is WallpaperTapTarget.ModuleBody)
         assertEquals("media", hit?.module?.id)
     }
+
+    @Test
+    fun `dockSlotRects centers partial last row horizontally for 3 items`() {
+        val squareCard = com.glasscanvas.app.domain.layout.CanvasRect(100f, 100f, 300f, 300f)
+        val slots = WallpaperHitTester.dockSlotRects(squareCard, itemCount = 3)
+        assertEquals(3, slots.size)
+        // First two items on top row, 3rd item centered on bottom row
+        assertEquals(slots[0].y, slots[1].y, 0.01f)
+        assertTrue(slots[2].y > slots[0].y)
+        assertEquals(squareCard.centerX, slots[2].centerX, 0.5f)
+    }
 }

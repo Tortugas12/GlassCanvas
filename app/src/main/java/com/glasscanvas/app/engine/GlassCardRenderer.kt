@@ -26,8 +26,12 @@ class GlassCardRenderer {
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val clipPath = Path()
     private val rectF = RectF()
+    private val glowRectF = RectF()
     private val blurNodes = HashMap<String, RenderNode>()
     private val cachedBlurRadiiPx = HashMap<String, Float>()
 
@@ -61,7 +65,13 @@ class GlassCardRenderer {
         val cornerPx = (override.customCornerRadiusDp ?: theme.cornerRadiusDp) * density
         val alpha = (override.customAlpha ?: theme.cardAlpha).coerceIn(0f, 1f)
         val tintArgb = (override.customTintArgb ?: theme.cardTintArgb).toInt()
+        val glowEnabled = override.customGlowEnabled ?: theme.glowEnabled
+        val accentArgb = (override.customAccentArgb ?: theme.accentArgb).toInt()
         rectF.set(left, top, right, bottom)
+
+        if (glowEnabled) {
+            drawAccentRimGlowOuter(canvas, rectF, cornerPx, density, accentArgb)
+        }
 
         when (style) {
             CardStyle.FROSTED_GLASS -> {
@@ -93,6 +103,57 @@ class GlassCardRenderer {
             }
             CardStyle.FRAMELESS -> Unit
         }
+
+        if (glowEnabled) {
+            drawAccentRimGlowInner(canvas, rectF, cornerPx, density, accentArgb)
+        }
+    }
+
+    private fun drawAccentRimGlowOuter(
+        canvas: Canvas,
+        bounds: RectF,
+        cornerPx: Float,
+        density: Float,
+        accentArgb: Int
+    ) {
+        // 3-pass concentric alpha halo (3dp, 2dp, 1dp) — hardware-accelerated with no BlurMaskFilter
+        val passes = arrayOf(
+            3f to 0.09f,
+            2f to 0.17f,
+            1f to 0.28f
+        )
+        for ((spreadDp, alphaFraction) in passes) {
+            val spreadPx = spreadDp * density
+            glowRectF.set(
+                bounds.left - spreadPx,
+                bounds.top - spreadPx,
+                bounds.right + spreadPx,
+                bounds.bottom + spreadPx
+            )
+            glowPaint.strokeWidth = (spreadDp * 1.4f) * density
+            glowPaint.color = applyAlpha(accentArgb, alphaFraction)
+            canvas.drawRoundRect(glowRectF, cornerPx + spreadPx, cornerPx + spreadPx, glowPaint)
+        }
+    }
+
+    private fun drawAccentRimGlowInner(
+        canvas: Canvas,
+        bounds: RectF,
+        cornerPx: Float,
+        density: Float,
+        accentArgb: Int
+    ) {
+        val inset = 0.6f * density
+        glowRectF.set(
+            bounds.left + inset,
+            bounds.top + inset,
+            bounds.right - inset,
+            bounds.bottom - inset
+        )
+        glowPaint.strokeWidth = 1.25f * density
+        glowPaint.color = applyAlpha(accentArgb, 0.72f)
+        val innerCorner = (cornerPx - inset).coerceAtLeast(0f)
+        canvas.drawRoundRect(glowRectF, innerCorner, innerCorner, glowPaint)
     }
 
     private fun drawBackdropBlur(

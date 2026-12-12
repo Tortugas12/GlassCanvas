@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.widget.Toast
 import com.glasscanvas.app.domain.model.UtilityAction
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.GlassWallpaperService
 import com.glasscanvas.app.ui.editor.EditorActivity
 
 class DockUtilityExecutor(context: Context) {
@@ -42,7 +43,11 @@ class DockUtilityExecutor(context: Context) {
 
     fun isTorchEnabled(): Boolean = torchEnabled
 
-    fun execute(action: UtilityAction): Boolean = when (action) {
+    fun execute(
+        action: UtilityAction,
+        originX: Float = 0.5f,
+        originY: Float = 0.5f
+    ): Boolean = when (action) {
         UtilityAction.FLASHLIGHT -> toggleFlashlight()
         UtilityAction.WIFI_PANEL -> launchWithFallback(
             primary = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY),
@@ -86,6 +91,22 @@ class DockUtilityExecutor(context: Context) {
             intent = Intent(appContext, EditorActivity::class.java),
             failureMessage = "Editor unavailable"
         )
+        UtilityAction.OPEN_MEDIA_HUB -> launchSheet(GlassWallpaperService.SHEET_MEDIA_HUB, originX, originY)
+        UtilityAction.OPEN_WEATHER -> launchSheet(GlassWallpaperService.SHEET_WEATHER, originX, originY)
+        UtilityAction.OPEN_NOTIFICATIONS -> launchSheet(GlassWallpaperService.SHEET_NOTIFICATIONS, originX, originY)
+        UtilityAction.OPEN_SYSTEM_STATS -> launchSheet(GlassWallpaperService.SHEET_SYSTEM_STATS, originX, originY)
+        UtilityAction.OPEN_CALENDAR -> launchSheet(GlassWallpaperService.SHEET_CLOCK_DETAIL, originX, originY)
+        UtilityAction.OPEN_NOTES -> launchSheet(GlassWallpaperService.SHEET_NOTES, originX, originY)
+    }
+
+    private fun launchSheet(className: String, originX: Float, originY: Float): Boolean {
+        val intent = Intent().apply {
+            setClassName(appContext.packageName, className)
+            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            putExtra(GlassWallpaperService.EXTRA_ORIGIN_X, originX)
+            putExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, originY)
+        }
+        return BalLaunchHelper.startActivitySafely(appContext, intent)
     }
 
     private fun toggleFlashlight(): Boolean {

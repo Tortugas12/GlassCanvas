@@ -167,6 +167,19 @@ private fun EditorScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val installedApps = remember { app.quickDockResolver.listLaunchableApps() }
+    val prefs by app.displayPreferences.snapshotFlow.collectAsState(
+        initial = com.glasscanvas.app.data.prefs.EditorDisplayPrefsSnapshot()
+    )
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val mediaApps = remember(prefs.pinnedMediaPackages, prefs.hiddenMediaPackages, state.telemetry.media.packageName) {
+        val activePkgs = app.mediaSessionController.activeSessionPackages() +
+            setOfNotNull(state.telemetry.media.packageName.takeIf { it.isNotBlank() })
+        app.installedMediaAppScanner.scanInstalledMediaApps(
+            pinned = prefs.pinnedMediaPackages,
+            hidden = prefs.hiddenMediaPackages,
+            activePackages = activePkgs
+        )
+    }
 
     BackHandler(enabled = true) {
         if (!viewModel.handleBackPress()) {
@@ -243,6 +256,7 @@ private fun EditorScreen(
                 theme = state.preset.theme,
                 hasCustomCardOverrides = EditorCardStyleActions.hasAnyCustomStyleOverrides(state.preset),
                 onUpdateTheme = viewModel::updateTheme,
+                onApplyThemePack = viewModel::applyThemePack,
                 onResetAllCardsToGlobal = viewModel::resetAllOverridesToGlobalTheme,
                 onDismiss = { viewModel.openPopup(null) },
                 modifier = Modifier.align(Alignment.Center)
@@ -263,6 +277,14 @@ private fun EditorScreen(
                     module = mod,
                     theme = state.preset.theme,
                     installedApps = installedApps,
+                    mediaApps = mediaApps,
+                    hiddenMediaPackages = prefs.hiddenMediaPackages,
+                    onUpdatePinnedMedia = { updated ->
+                        coroutineScope.launch { app.displayPreferences.setPinnedMediaPackages(updated) }
+                    },
+                    onUpdateHiddenMedia = { updated ->
+                        coroutineScope.launch { app.displayPreferences.setHiddenMediaPackages(updated) }
+                    },
                     weatherRepository = app.weatherRepository,
                     locationResolver = app.locationResolver,
                     onMutate = viewModel::mutateSelectedModule,

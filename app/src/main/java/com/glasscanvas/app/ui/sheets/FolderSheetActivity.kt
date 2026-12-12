@@ -103,6 +103,7 @@ class FolderSheetActivity : ComponentActivity() {
 
         val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
         val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
+        val dockItemId = intent.getStringExtra(GlassWallpaperService.EXTRA_DOCK_ITEM_ID)
         val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
         val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
@@ -111,8 +112,16 @@ class FolderSheetActivity : ComponentActivity() {
             val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
             val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
-            val title = FolderSheetResolver.resolveTitle(module)
-            val items = module?.config?.items.orEmpty()
+            val nestedFolder = remember(module, dockItemId) {
+                if (!dockItemId.isNullOrBlank()) {
+                    module?.config?.items?.firstOrNull { it.id == dockItemId }
+                } else {
+                    null
+                }
+            }
+            val title = nestedFolder?.label?.takeIf { it.isNotBlank() }
+                ?: FolderSheetResolver.resolveTitle(module)
+            val items = nestedFolder?.folderItems ?: module?.config?.items.orEmpty()
             var isManaging by remember { mutableStateOf(false) }
             val installedApps = remember { app.quickDockResolver.listLaunchableApps() }
             val scope = rememberCoroutineScope()
@@ -146,7 +155,14 @@ class FolderSheetActivity : ComponentActivity() {
                                     .getOrDefault(ScreenProfile.COMPACT)
                                 val updatedList = preset.modulesFor(profile).map { m ->
                                     if (m.id == module.id) {
-                                        m.copy(config = m.config.copy(items = updatedItems))
+                                        if (nestedFolder != null) {
+                                            val updatedDock = m.config.items.map { d ->
+                                                if (d.id == nestedFolder.id) d.copy(folderItems = updatedItems) else d
+                                            }
+                                            m.copy(config = m.config.copy(items = updatedDock))
+                                        } else {
+                                            m.copy(config = m.config.copy(items = updatedItems))
+                                        }
                                     } else {
                                         m
                                     }
@@ -185,7 +201,7 @@ class FolderSheetActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
                                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
-                                    .clickable { launchItem(item) }
+                                    .clickable { launchItem(item, moduleId, profileName) }
                                     .padding(10.dp)
                             ) {
                                 Box(
@@ -207,6 +223,13 @@ class FolderSheetActivity : ComponentActivity() {
                                     } else if (item.itemType == DockItemType.UTILITY && item.utilityAction != null) {
                                         Text(
                                             text = utilitySymbol(item.utilityAction),
+                                            color = Color.White,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    } else if (item.itemType == DockItemType.FOLDER) {
+                                        Text(
+                                            text = "⊞",
                                             color = Color.White,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
@@ -243,10 +266,25 @@ class FolderSheetActivity : ComponentActivity() {
         UtilityAction.SYSTEM_SETTINGS -> "⚙"
         UtilityAction.CAMERA -> "◉"
         UtilityAction.GLASS_EDITOR -> "✎"
+        UtilityAction.OPEN_MEDIA_HUB -> "♫"
+        UtilityAction.OPEN_WEATHER -> "☀"
+        UtilityAction.OPEN_NOTIFICATIONS -> "🔔"
+        UtilityAction.OPEN_SYSTEM_STATS -> "⚡"
+        UtilityAction.OPEN_CALENDAR -> "📅"
+        UtilityAction.OPEN_NOTES -> "📝"
     }
 
-    private fun launchItem(item: DockItem) {
-        if (app.quickDockResolver.launchDockItem(this, item, app.dockUtilityExecutor)) {
+    private fun launchItem(item: DockItem, moduleId: String?, profileName: String?) {
+        if (app.quickDockResolver.launchDockItem(
+                context = this,
+                item = item,
+                utilityExecutor = app.dockUtilityExecutor,
+                moduleId = moduleId,
+                profileName = profileName,
+                originX = 0.5f,
+                originY = 0.5f
+            )
+        ) {
             if (item.itemType != DockItemType.UTILITY || item.utilityAction != UtilityAction.FLASHLIGHT) {
                 finish()
             }
