@@ -46,7 +46,8 @@ object SnapEngine {
         gridEnabled: Boolean,
         gridStepPx: Float,
         thresholdPx: Float = DEFAULT_THRESHOLD_PX,
-        gutterPx: Float = DEFAULT_GUTTER_PX
+        gutterPx: Float = DEFAULT_GUTTER_PX,
+        magneticEnabled: Boolean = true
     ): SnapResult {
         var nx = raw.x
         var ny = raw.y
@@ -59,7 +60,7 @@ object SnapEngine {
             ny = round(ny / gridStepPx) * gridStepPx
             snappedX = abs(nx - raw.x) > 0.01f
             snappedY = abs(ny - raw.y) > 0.01f
-        } else {
+        } else if (magneticEnabled) {
             val xTargets = buildList {
                 add(0f to 0f)
                 add((canvasW - raw.width) / 2f to canvasW / 2f)
@@ -128,7 +129,8 @@ object SnapEngine {
         gridEnabled: Boolean,
         gridStepPx: Float,
         thresholdPx: Float = DEFAULT_THRESHOLD_PX,
-        minSizePx: Float = MIN_MODULE_SIZE_PX
+        minSizePx: Float = MIN_MODULE_SIZE_PX,
+        magneticEnabled: Boolean = true
     ): SnapResult {
         var left = original.x
         var top = original.y
@@ -160,7 +162,7 @@ object SnapEngine {
             if (movesRight) right = round(right / gridStepPx) * gridStepPx
             if (movesTop) top = round(top / gridStepPx) * gridStepPx
             if (movesBottom) bottom = round(bottom / gridStepPx) * gridStepPx
-        } else {
+        } else if (magneticEnabled) {
             val vEdges = buildList {
                 add(0f); add(canvasW / 2f); add(canvasW)
                 add(safeArea.x); add(safeArea.centerX); add(safeArea.right)

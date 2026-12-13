@@ -9,78 +9,132 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.domain.model.CardStyle
-import com.glasscanvas.app.domain.model.SnapSettings
+import com.glasscanvas.app.domain.model.FontFamilyChoice
+import com.glasscanvas.app.domain.model.TextAlignChoice
 import com.glasscanvas.app.domain.model.ThemeConfig
+import com.glasscanvas.app.domain.template.BuiltInThemes
+import com.glasscanvas.app.domain.template.ThemePackPreset
 
 @Composable
 fun ThemePopup(
     theme: ThemeConfig,
-    snapSettings: SnapSettings,
+    hasCustomCardOverrides: Boolean,
     onUpdateTheme: ((ThemeConfig) -> ThemeConfig) -> Unit,
-    onSetGridStepDp: (Float) -> Unit,
+    onApplyThemePack: (ThemePackPreset, Boolean) -> Unit,
+    onResetAllCardsToGlobal: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accents = listOf(0xFF7DD3FCL, 0xFF34D399L, 0xFFA78BFAL, 0xFFF472B6L, 0xFFFBBF24L, 0xFFFFFFFFL)
+    var applyMatchingBg by remember { mutableStateOf(true) }
 
-    GlassPopupContainer(title = "Glass Theme", onDismiss = onDismiss, modifier = modifier) {
+    GlassPopupContainer(title = "Global Theme", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text = "Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                CardStyle.entries.forEach { style ->
-                    val selected = theme.cardStyle == style
-                    Box(
+            Text(text = "Premade Theme Packs", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                items(BuiltInThemes.all, key = { it.id }) { pack ->
+                    val accent = Color(pack.theme.accentArgb.toInt())
+                    val bgPreview = Color(pack.background.primaryColorArgb.toInt())
+                    val isLightSwatch = bgPreview.luminance() > 0.55f
+                    val swatchTitleColor = if (isLightSwatch) Color(0xFF0F172A) else Color.White
+                    val swatchSubtitleColor = if (isLightSwatch) Color(0xFF0F172A).copy(alpha = 0.78f) else accent
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF),
-                                RoundedCornerShape(10.dp)
-                            )
-                            .border(
-                                1.dp,
-                                if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF),
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onUpdateTheme { it.copy(cardStyle = style) } }
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .width(136.dp)
+                            .background(bgPreview.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                            .border(1.2.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .clickable { onApplyThemePack(pack, applyMatchingBg) }
+                            .padding(10.dp)
                     ) {
                         Text(
-                            text = style.name.substringBefore('_'),
-                            color = Color.White,
+                            text = pack.name,
+                            color = swatchTitleColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = pack.tagline,
+                            color = swatchSubtitleColor,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Also apply matching background", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                Switch(checked = applyMatchingBg, onCheckedChange = { applyMatchingBg = it })
+            }
 
-            Text(text = "Accent Color", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                accents.forEach { argb ->
+            Text(text = "Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                CardStyle.entries.forEach { style ->
+                    val selected = theme.cardStyle == style
+                    val label = when (style) {
+                        CardStyle.FROSTED_GLASS -> "Frosted"
+                        CardStyle.ONE_UI_GLASS -> "One UI"
+                        CardStyle.SOLID_CARD -> "Solid"
+                        CardStyle.FRAMELESS -> "Frameless"
+                    }
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(30.dp)
-                            .background(Color(argb.toInt()), CircleShape)
-                            .border(
-                                width = if (theme.accentArgb == argb) 2.5.dp else 1.dp,
-                                color = Color.White,
-                                shape = CircleShape
-                            )
-                            .clickable { onUpdateTheme { it.copy(accentArgb = argb) } }
-                    )
+                            .weight(1f)
+                            .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
+                            .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                            .clickable { onUpdateTheme { it.copy(cardStyle = style) } }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                    ) {
+                        Text(text = label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
+            }
+
+            ColorHuePickerSection(
+                label = "Accent Color",
+                selectedArgb = theme.accentArgb,
+                onColorSelected = { argb -> onUpdateTheme { it.copy(accentArgb = argb) } }
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Accent Rim Glow", color = Color.White, fontSize = 13.sp)
+                Switch(
+                    checked = theme.glowEnabled,
+                    onCheckedChange = { enabled -> onUpdateTheme { it.copy(glowEnabled = enabled) } }
+                )
             }
 
             Text(text = "Card Opacity: ${(theme.cardAlpha * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
@@ -104,12 +158,50 @@ fun ThemePopup(
                 valueRange = 0f..40f
             )
 
-            Text(text = "Grid Step: ${snapSettings.gridStepDp.toInt()} dp", color = Color.White, fontSize = 12.sp)
-            Slider(
-                value = snapSettings.gridStepDp,
-                onValueChange = onSetGridStepDp,
-                valueRange = 8f..48f
-            )
+            Text(text = "Font Family", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                FontFamilyChoice.entries.forEach { choice ->
+                    val selected = theme.fontFamily == choice
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
+                            .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                            .clickable { onUpdateTheme { it.copy(fontFamily = choice) } }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(text = choice.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            Text(text = "Text Alignment", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                TextAlignChoice.entries.forEach { align ->
+                    val selected = theme.textAlign == align
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
+                            .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                            .clickable { onUpdateTheme { it.copy(textAlign = align) } }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(text = align.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            if (hasCustomCardOverrides) {
+                OutlinedButton(
+                    onClick = onResetAllCardsToGlobal,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "Reset All Cards to Global Theme", color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }

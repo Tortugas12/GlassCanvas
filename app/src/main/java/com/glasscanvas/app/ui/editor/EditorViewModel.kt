@@ -1,5 +1,7 @@
 package com.glasscanvas.app.ui.editor
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.glasscanvas.app.data.preset.PresetDecodeResult
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
@@ -7,6 +9,7 @@ import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.layout.ResizeHandle
 import com.glasscanvas.app.domain.layout.SnapEngine
 import com.glasscanvas.app.domain.model.BackgroundConfig
+import com.glasscanvas.app.domain.model.DeviceDisplayProfile
 import com.glasscanvas.app.domain.model.ModuleBounds
 import com.glasscanvas.app.domain.model.ModuleConfig
 import com.glasscanvas.app.domain.model.ModuleInstance
@@ -24,26 +27,34 @@ import kotlinx.coroutines.launch
 
 class EditorViewModel(
     private val presetRepository: PresetRepository,
-    private val scope: CoroutineScope,
+    private val scope: CoroutineScope? = null,
     private val idGenerator: () -> String = { "mod-${UUID.randomUUID().toString().take(8)}" }
-) {
+) : ViewModel() {
+    private val activeScope: CoroutineScope
+        get() = scope ?: viewModelScope
+
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
     private val undoStack = ArrayDeque<PresetConfig>()
     private val redoStack = ArrayDeque<PresetConfig>()
     private var preGesturePreset: PresetConfig? = null
+    private var rawGestureRect: CanvasRect? = null
+    private var sourcesObserved = false
+    private var lastPhysicalProfile: ScreenProfile? = null
 
     fun observeSources(telemetryFlow: StateFlow<TelemetrySnapshot>? = null) {
-        scope.launch {
+        if (sourcesObserved) return
+        sourcesObserved = true
+        activeScope.launch {
             presetRepository.ensureSeeded()
         }
-        scope.launch {
+        activeScope.launch {
             presetRepository.presetsFlow.collect { list ->
                 _state.update { it.copy(presets = list) }
             }
         }
-        scope.launch {
+        activeScope.launch {
             presetRepository.activePresetFlow.collect { active ->
                 if (active != null && active.id != _state.value.preset.id) {
                     undoStack.clear()
@@ -56,21 +67,34 @@ class EditorViewModel(
                             canRedo = false
                         )
                     }
-                } else if (active != null && _state.value.presets.isEmpty()) {
+                } else if (active != null && (_state.value.presets.isEmpty() || active.updatedAtEpochMs > _state.value.preset.updatedAtEpochMs)) {
                     _state.update { it.copy(preset = active) }
                 }
             }
         }
         if (telemetryFlow != null) {
-            scope.launch {
+            activeScope.launch {
                 telemetryFlow.collect { snap ->
-                    _state.update {
-                        it.copy(
-                            telemetry = snap,
-                            displayProfile = snap.displayProfile
-                        )
-                    }
+                    updateDisplayProfile(snap.displayProfile)
+                    _state.update { it.copy(telemetry = snap) }
                 }
+            }
+        }
+    }
+
+    fun updateDisplayProfile(displayProfile: DeviceDisplayProfile) {
+        val physicalChanged = lastPhysicalProfile != displayProfile.activeProfile
+        lastPhysicalProfile = displayProfile.activeProfile
+        _state.update { s ->
+            if (physicalChanged && s.activeProfile != displayProfile.activeProfile) {
+                s.copy(
+                    displayProfile = displayProfile,
+                    activeProfile = displayProfile.activeProfile,
+                    selectedModuleId = null,
+                    activeGuides = emptyList()
+                )
+            } else {
+                s.copy(displayProfile = displayProfile)
             }
         }
     }
@@ -150,26 +174,35 @@ class EditorViewModel(
     }
 
     fun beginGesture() {
-        preGesturePreset = _state.value.preset
+        val s = _state.value
+        preGesturePreset = s.preset
+        rawGestureRect = s.selectedModule?.bounds?.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
     }
 
     fun dragSelected(dxPx: Float, dyPx: Float) {
         val s = _state.value
         val mod = s.selectedModule ?: return
         if (mod.locked) return
-        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
-        val raw = rect.copy(x = rect.x + dxPx, y = rect.y + dyPx)
+        val baseRect = rawGestureRect ?: mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val maxX = (s.canvasWidthPx - baseRect.width).coerceAtLeast(0f)
+        val maxY = (s.canvasHeightPx - baseRect.height).coerceAtLeast(0f)
+        val updatedRaw = baseRect.copy(
+            x = (baseRect.x + dxPx).coerceIn(0f, maxX),
+            y = (baseRect.y + dyPx).coerceIn(0f, maxY)
+        )
+        rawGestureRect = updatedRaw
         val siblings = s.activeModules.filter { it.id != mod.id && it.visible }
             .map { it.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx) }
         val snap = s.preset.snapSettings
         val result = SnapEngine.snapDrag(
-            raw = raw,
+            raw = updatedRaw,
             canvasW = s.canvasWidthPx,
             canvasH = s.canvasHeightPx,
             safeArea = s.safeAreaPx,
             siblings = siblings,
             gridEnabled = snap.gridEnabled,
             gridStepPx = snap.gridStepDp * s.density,
+            magneticEnabled = snap.magneticEnabled,
             thresholdPx = snap.magneticThresholdDp * s.density,
             gutterPx = snap.gutterDp * s.density
         )
@@ -180,21 +213,44 @@ class EditorViewModel(
         val s = _state.value
         val mod = s.selectedModule ?: return
         if (mod.locked) return
-        val rect = mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val baseRect = rawGestureRect ?: mod.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx)
+        val minSize = SnapEngine.MIN_MODULE_SIZE_PX
+        var left = baseRect.x
+        var top = baseRect.y
+        var right = baseRect.right
+        var bottom = baseRect.bottom
+        when (handle) {
+            ResizeHandle.TOP_LEFT -> { left += dxPx; top += dyPx }
+            ResizeHandle.TOP -> { top += dyPx }
+            ResizeHandle.TOP_RIGHT -> { right += dxPx; top += dyPx }
+            ResizeHandle.RIGHT -> { right += dxPx }
+            ResizeHandle.BOTTOM_RIGHT -> { right += dxPx; bottom += dyPx }
+            ResizeHandle.BOTTOM -> { bottom += dyPx }
+            ResizeHandle.BOTTOM_LEFT -> { left += dxPx; bottom += dyPx }
+            ResizeHandle.LEFT -> { left += dxPx }
+        }
+        left = left.coerceIn(0f, (right - minSize).coerceAtLeast(0f))
+        right = right.coerceIn((left + minSize).coerceAtMost(s.canvasWidthPx), s.canvasWidthPx)
+        top = top.coerceIn(0f, (bottom - minSize).coerceAtLeast(0f))
+        bottom = bottom.coerceIn((top + minSize).coerceAtMost(s.canvasHeightPx), s.canvasHeightPx)
+        val updatedRaw = CanvasRect(left, top, right - left, bottom - top)
+        rawGestureRect = updatedRaw
+
         val siblings = s.activeModules.filter { it.id != mod.id && it.visible }
             .map { it.bounds.toCanvasRect(s.canvasWidthPx, s.canvasHeightPx) }
         val snap = s.preset.snapSettings
         val result = SnapEngine.snapResize(
-            original = rect,
+            original = updatedRaw,
             handle = handle,
-            dx = dxPx,
-            dy = dyPx,
+            dx = 0f,
+            dy = 0f,
             canvasW = s.canvasWidthPx,
             canvasH = s.canvasHeightPx,
             safeArea = s.safeAreaPx,
             siblings = siblings,
             gridEnabled = snap.gridEnabled,
             gridStepPx = snap.gridStepDp * s.density,
+            magneticEnabled = snap.magneticEnabled,
             thresholdPx = snap.magneticThresholdDp * s.density
         )
         applyTransientBounds(mod.id, ModuleBounds.fromCanvasRect(result.rect, s.canvasWidthPx, s.canvasHeightPx), result.guides, result.snappedX || result.snappedY)
@@ -203,6 +259,7 @@ class EditorViewModel(
     fun endGesture() {
         val before = preGesturePreset
         preGesturePreset = null
+        rawGestureRect = null
         val after = _state.value.preset
         if (before != null && before != after) {
             pushUndo(before)
@@ -265,11 +322,18 @@ class EditorViewModel(
     }
 
     fun deleteSelected() {
+        val id = _state.value.selectedModuleId ?: return
+        deleteModule(id)
+    }
+
+    fun deleteModule(moduleId: String) {
         val s = _state.value
-        val id = s.selectedModuleId ?: return
-        val remaining = s.activeModules.filterNot { it.id == id }
+        val remaining = s.activeModules.filterNot { it.id == moduleId }
+        if (remaining.size == s.activeModules.size) return
         commitPresetChange(s.preset.withModules(s.activeProfile, remaining))
-        _state.update { it.copy(selectedModuleId = null, activePopup = null) }
+        if (s.selectedModuleId == moduleId) {
+            _state.update { it.copy(selectedModuleId = null, activePopup = null) }
+        }
     }
 
     fun updateTheme(transform: (ThemeConfig) -> ThemeConfig) {
@@ -277,9 +341,56 @@ class EditorViewModel(
         commitPresetChange(current.copy(theme = transform(current.theme)))
     }
 
+    fun applyThemePack(
+        pack: com.glasscanvas.app.domain.template.ThemePackPreset,
+        applyBackground: Boolean
+    ) {
+        val current = _state.value.preset
+        commitPresetChange(
+            current.copy(
+                theme = pack.theme,
+                background = if (applyBackground) pack.background else current.background
+            )
+        )
+        setStatusBanner("Applied ${pack.name}")
+    }
+
+    fun applySelectedStyleToAll() {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        commitPresetChange(EditorCardStyleActions.applyCardStyleToAll(s.preset, mod))
+        setStatusBanner("Applied card style to all cards")
+    }
+
+    fun applySelectedTextToAll() {
+        val s = _state.value
+        val mod = s.selectedModule ?: return
+        commitPresetChange(EditorCardStyleActions.applyCardTextToAll(s.preset, mod))
+        setStatusBanner("Applied text style to all cards")
+    }
+
+    fun resetSelectedToGlobalTheme() {
+        val s = _state.value
+        val id = s.selectedModuleId ?: return
+        commitPresetChange(EditorCardStyleActions.resetCardToGlobalTheme(s.preset, s.activeProfile, id))
+        setStatusBanner("Reset card to global theme")
+    }
+
+    fun resetAllOverridesToGlobalTheme() {
+        val s = _state.value
+        commitPresetChange(EditorCardStyleActions.resetAllCardsToGlobalTheme(s.preset))
+        setStatusBanner("Reset all cards to global theme")
+    }
+
     fun updateBackground(transform: (BackgroundConfig) -> BackgroundConfig) {
         val current = _state.value.preset
         commitPresetChange(current.copy(background = transform(current.background)))
+    }
+
+    fun toggleMagneticSnap() {
+        val current = _state.value.preset
+        val snap = current.snapSettings
+        commitPresetChange(current.copy(snapSettings = snap.copy(magneticEnabled = !snap.magneticEnabled)))
     }
 
     fun toggleGridSnap() {
@@ -328,14 +439,14 @@ class EditorViewModel(
     }
 
     fun switchPreset(presetId: String) {
-        scope.launch {
+        activeScope.launch {
             presetRepository.setActivePreset(presetId)
             _state.update { it.copy(activePopup = null) }
         }
     }
 
     fun duplicateCurrentPreset() {
-        scope.launch {
+        activeScope.launch {
             val copy = presetRepository.duplicatePreset(_state.value.preset.id)
             if (copy != null) {
                 presetRepository.setActivePreset(copy.id)
@@ -345,14 +456,14 @@ class EditorViewModel(
     }
 
     fun deletePreset(presetId: String) {
-        scope.launch {
+        activeScope.launch {
             presetRepository.deletePreset(presetId)
             setStatusBanner("Preset deleted")
         }
     }
 
     fun importPresetJson(rawJson: String) {
-        scope.launch {
+        activeScope.launch {
             when (val res = presetRepository.importJson(rawJson, activate = true)) {
                 is PresetDecodeResult.Success -> setStatusBanner("Imported ${res.preset.name}")
                 is PresetDecodeResult.Failure -> setStatusBanner(res.reason)
@@ -385,15 +496,20 @@ class EditorViewModel(
     private fun commitPresetChange(updated: PresetConfig) {
         val current = _state.value.preset
         if (current == updated) return
+        val stamped = if (updated.updatedAtEpochMs > current.updatedAtEpochMs) {
+            updated
+        } else {
+            updated.copy(updatedAtEpochMs = maxOf(current.updatedAtEpochMs + 1L, System.currentTimeMillis()))
+        }
         pushUndo(current)
         _state.update {
             it.copy(
-                preset = updated,
+                preset = stamped,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
         }
-        persistAsync(updated)
+        persistAsync(stamped)
     }
 
     private fun pushUndo(snapshot: PresetConfig) {
@@ -405,13 +521,14 @@ class EditorViewModel(
     }
 
     private fun persistAsync(preset: PresetConfig) {
-        scope.launch { presetRepository.savePreset(preset) }
+        activeScope.launch { presetRepository.savePreset(preset) }
     }
 
     private fun defaultBoundsFor(type: ModuleType, count: Int): ModuleBounds {
         val yOffset = (0.10f + (count % 5) * 0.14f).coerceAtMost(0.74f)
         return when (type) {
             ModuleType.QUICK_DOCK -> ModuleBounds(0.06f, 0.82f, 0.88f, 0.10f)
+            ModuleType.GLOBAL_SEARCH -> ModuleBounds(0.06f, 0.08f, 0.88f, 0.08f)
             ModuleType.CLOCK, ModuleType.MEDIA_PLAYER, ModuleType.NOTIFICATIONS ->
                 ModuleBounds(0.06f, yOffset, 0.88f, 0.16f)
             else -> ModuleBounds(0.08f, yOffset, 0.44f, 0.16f)

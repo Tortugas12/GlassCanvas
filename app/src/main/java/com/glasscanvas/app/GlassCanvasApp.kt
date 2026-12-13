@@ -2,13 +2,24 @@ package com.glasscanvas.app
 
 import android.app.Application
 import com.glasscanvas.app.data.db.GlassCanvasDatabase
+import com.glasscanvas.app.data.prefs.BatteryHistoryStore
 import com.glasscanvas.app.data.prefs.DeviceDisplayPreferences
+import com.glasscanvas.app.data.prefs.PinnedNotesStore
 import com.glasscanvas.app.data.preset.PresetRepository
+import com.glasscanvas.app.data.telemetry.CalendarRepository
 import com.glasscanvas.app.data.telemetry.DeviceDisplayInspector
+import com.glasscanvas.app.data.telemetry.DockIconCache
+import com.glasscanvas.app.data.telemetry.DockUtilityExecutor
 import com.glasscanvas.app.data.telemetry.FaviconFetcher
+import com.glasscanvas.app.data.telemetry.GlobalSearchEngine
+import com.glasscanvas.app.data.telemetry.InstalledMediaAppScanner
+import com.glasscanvas.app.data.telemetry.LocationResolver
 import com.glasscanvas.app.data.telemetry.MediaSessionController
+import com.glasscanvas.app.data.telemetry.QsTileScanner
 import com.glasscanvas.app.data.telemetry.QuickDockResolver
+import com.glasscanvas.app.data.telemetry.ShizukuBridge
 import com.glasscanvas.app.data.telemetry.SystemStatsProvider
+import com.glasscanvas.app.data.telemetry.SystemToggleStateTracker
 import com.glasscanvas.app.data.telemetry.TelemetryHub
 import com.glasscanvas.app.data.telemetry.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +38,22 @@ class GlassCanvasApp : Application() {
         DeviceDisplayPreferences(this)
     }
 
+    val pinnedNotesStore: PinnedNotesStore by lazy {
+        PinnedNotesStore(this)
+    }
+
+    val batteryHistoryStore: BatteryHistoryStore by lazy {
+        BatteryHistoryStore(this)
+    }
+
+    val shizukuBridge: ShizukuBridge by lazy {
+        ShizukuBridge(this)
+    }
+
+    val qsTileScanner: QsTileScanner by lazy {
+        QsTileScanner(this)
+    }
+
     val presetRepository: PresetRepository by lazy {
         PresetRepository(
             presetDao = database.presetDao(),
@@ -39,23 +66,63 @@ class GlassCanvasApp : Application() {
     }
 
     val systemStatsProvider: SystemStatsProvider by lazy {
-        SystemStatsProvider(this)
+        SystemStatsProvider(this, batteryHistoryStore = batteryHistoryStore)
     }
 
     val weatherRepository: WeatherRepository by lazy {
         WeatherRepository()
     }
 
+    val calendarRepository: CalendarRepository by lazy {
+        CalendarRepository(this)
+    }
+
+    val locationResolver: LocationResolver by lazy {
+        LocationResolver(this)
+    }
+
+    val installedMediaAppScanner: InstalledMediaAppScanner by lazy {
+        InstalledMediaAppScanner(this)
+    }
+
     val mediaSessionController: MediaSessionController by lazy {
-        MediaSessionController(this)
+        MediaSessionController(this, applicationScope)
     }
 
     val quickDockResolver: QuickDockResolver by lazy {
         QuickDockResolver(this)
     }
 
+    val globalSearchEngine: GlobalSearchEngine by lazy {
+        GlobalSearchEngine(this, quickDockResolver)
+    }
+
     val faviconFetcher: FaviconFetcher by lazy {
         FaviconFetcher(this)
+    }
+
+    val dockUtilityExecutor: DockUtilityExecutor by lazy {
+        DockUtilityExecutor(this, shizukuBridge = shizukuBridge)
+    }
+
+    val systemToggleStateTracker: SystemToggleStateTracker by lazy {
+        SystemToggleStateTracker(
+            context = this,
+            isTorchEnabledProvider = { dockUtilityExecutor.isTorchEnabled() }
+        ).also { tracker ->
+            dockUtilityExecutor.onTorchStateChanged = { enabled ->
+                tracker.onTorchStateChanged(enabled)
+            }
+        }
+    }
+
+    val dockIconCache: DockIconCache by lazy {
+        DockIconCache(
+            appScope = applicationScope,
+            quickDockResolver = quickDockResolver,
+            faviconFetcher = faviconFetcher,
+            qsTileScanner = qsTileScanner
+        )
     }
 
     val telemetryHub: TelemetryHub by lazy {
@@ -64,7 +131,9 @@ class GlassCanvasApp : Application() {
             displayInspector = displayInspector,
             systemStatsProvider = systemStatsProvider,
             weatherRepository = weatherRepository,
-            mediaSessionController = mediaSessionController
+            mediaSessionController = mediaSessionController,
+            presetRepository = presetRepository,
+            systemToggleStateTracker = systemToggleStateTracker
         )
     }
 

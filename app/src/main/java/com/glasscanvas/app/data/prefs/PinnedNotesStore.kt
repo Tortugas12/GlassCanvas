@@ -1,0 +1,109 @@
+package com.glasscanvas.app.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+private val Context.pinnedNotesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "glasscanvas_pinned_notes"
+)
+
+@Serializable
+data class NoteCheckItem(
+    val id: String,
+    val text: String,
+    val checked: Boolean = false
+)
+
+@Serializable
+data class PinnedNote(
+    val id: String,
+    val title: String,
+    val body: String = "",
+    val checklist: List<NoteCheckItem> = emptyList(),
+    val pinned: Boolean = true,
+    val updatedAtEpochMs: Long = 0L
+)
+
+object PinnedNotesReducer {
+    fun upsert(notes: List<PinnedNote>, note: PinnedNote, nowEpochMs: Long): List<PinnedNote> {
+        val stamped = note.copy(updatedAtEpochMs = nowEpochMs)
+        val filtered = notes.filterNot { it.id == note.id }
+        return (listOf(stamped) + filtered).sortedWith(
+            compareByDescending<PinnedNote> { it.pinned }.thenByDescending { it.updatedAtEpochMs }
+        )
+    }
+
+    fun toggleCheckItem(
+        notes: List<PinnedNote>,
+        noteId: String,
+        itemId: String,
+        nowEpochMs: Long
+    ): List<PinnedNote> = notes.map { note ->
+        if (note.id != noteId) {
+            note
+        } else {
+            note.copy(
+                checklist = note.checklist.map { item ->
+                    if (item.id == itemId) item.copy(checked = !item.checked) else item
+                },
+                updatedAtEpochMs = nowEpochMs
+            )
+        }
+    }
+
+    fun delete(notes: List<PinnedNote>, noteId: String): List<PinnedNote> =
+        notes.filterNot { it.id == noteId }
+}
+
+class PinnedNotesStore(
+    private val dataStore: DataStore<Preferences>,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
+) {
+    constructor(context: Context) : this(context.applicationContext.pinnedNotesDataStore)
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    val notesFlow: Flow<List<PinnedNote>> = dataStore.data.map { prefs ->
+        prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
+    }
+
+    suspend fun upsertNote(note: PinnedNote) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
+            val updated = PinnedNotesReducer.upsert(current, note, clockMs())
+            prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun toggleCheckItem(noteId: String, itemId: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
+            val updated = PinnedNotesReducer.toggleCheckItem(current, noteId, itemId, clockMs())
+            prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun deleteNote(noteId: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
+            val updated = PinnedNotesReducer.delete(current, noteId)
+            prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    private fun decodeNotes(raw: String): List<PinnedNote> = runCatching {
+        json.decodeFromString<List<PinnedNote>>(raw)
+    }.getOrDefault(emptyList())
+
+    companion object {
+        private val KEY_NOTES_JSON = stringPreferencesKey("pinned_notes_json")
+    }
+}

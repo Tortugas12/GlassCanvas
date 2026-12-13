@@ -26,10 +26,26 @@ class GlassCardRenderer {
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val clipPath = Path()
     private val rectF = RectF()
-    private val blurNode = RenderNode("GlassCardBlurNode")
-    private var cachedBlurRadiusPx = -1f
+    private val glowRectF = RectF()
+    private val blurNodes = HashMap<String, RenderNode>()
+    private val cachedBlurRadiiPx = HashMap<String, Float>()
+
+    fun pruneNodes(activeIds: Set<String>) {
+        val iterator = blurNodes.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key !in activeIds) {
+                entry.value.discardDisplayList()
+                cachedBlurRadiiPx.remove(entry.key)
+                iterator.remove()
+            }
+        }
+    }
 
     fun drawCard(
         canvas: Canvas,
@@ -40,7 +56,9 @@ class GlassCardRenderer {
         density: Float,
         theme: ThemeConfig,
         override: ModuleStyleOverride,
-        backdropNode: RenderNode? = null
+        backdropNode: RenderNode? = null,
+        moduleId: String = "",
+        skipBlur: Boolean = false
     ) {
         val style = override.customCardStyle ?: theme.cardStyle
         if (style == CardStyle.FRAMELESS) return
@@ -48,24 +66,35 @@ class GlassCardRenderer {
         val cornerPx = (override.customCornerRadiusDp ?: theme.cornerRadiusDp) * density
         val alpha = (override.customAlpha ?: theme.cardAlpha).coerceIn(0f, 1f)
         val tintArgb = (override.customTintArgb ?: theme.cardTintArgb).toInt()
+        val glowEnabled = override.customGlowEnabled ?: theme.glowEnabled
+        val accentArgb = (override.customAccentArgb ?: theme.accentArgb).toInt()
+        val borderBaseColor = if (theme.useDarkGlass) Color.WHITE else Color.rgb(15, 23, 42)
         rectF.set(left, top, right, bottom)
+
+        if (glowEnabled) {
+            drawAccentRimGlowOuter(canvas, rectF, cornerPx, density, accentArgb)
+        }
 
         when (style) {
             CardStyle.FROSTED_GLASS -> {
-                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode)
+                if (!skipBlur) {
+                    drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
+                }
                 fillPaint.color = applyAlpha(tintArgb, alpha.coerceAtLeast(0.18f))
                 canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
                 if (override.showBorder) {
-                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha, isOneUi = false)
+                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha, isOneUi = false, borderColor = borderBaseColor)
                 }
             }
             CardStyle.ONE_UI_GLASS -> {
-                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode)
+                if (!skipBlur) {
+                    drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
+                }
                 val hollowAlpha = (alpha * 0.55f).coerceIn(0.06f, 0.35f)
                 fillPaint.color = applyAlpha(tintArgb, hollowAlpha)
                 canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
                 if (override.showBorder) {
-                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha.coerceAtLeast(0.26f), isOneUi = true)
+                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha.coerceAtLeast(0.26f), isOneUi = true, borderColor = borderBaseColor)
                 }
             }
             CardStyle.SOLID_CARD -> {
@@ -74,12 +103,63 @@ class GlassCardRenderer {
                 if (override.showBorder) {
                     borderPaint.strokeWidth = 1f * density
                     borderPaint.shader = null
-                    borderPaint.color = applyAlpha(Color.WHITE, theme.borderAlpha * 0.65f)
+                    borderPaint.color = applyAlpha(borderBaseColor, theme.borderAlpha * 0.65f)
                     canvas.drawRoundRect(rectF, cornerPx, cornerPx, borderPaint)
                 }
             }
             CardStyle.FRAMELESS -> Unit
         }
+
+        if (glowEnabled) {
+            drawAccentRimGlowInner(canvas, rectF, cornerPx, density, accentArgb)
+        }
+    }
+
+    private fun drawAccentRimGlowOuter(
+        canvas: Canvas,
+        bounds: RectF,
+        cornerPx: Float,
+        density: Float,
+        accentArgb: Int
+    ) {
+        // 3-pass concentric alpha halo (3dp, 2dp, 1dp) — hardware-accelerated with no BlurMaskFilter
+        val passes = arrayOf(
+            3f to 0.09f,
+            2f to 0.17f,
+            1f to 0.28f
+        )
+        for ((spreadDp, alphaFraction) in passes) {
+            val spreadPx = spreadDp * density
+            glowRectF.set(
+                bounds.left - spreadPx,
+                bounds.top - spreadPx,
+                bounds.right + spreadPx,
+                bounds.bottom + spreadPx
+            )
+            glowPaint.strokeWidth = (spreadDp * 1.4f) * density
+            glowPaint.color = applyAlpha(accentArgb, alphaFraction)
+            canvas.drawRoundRect(glowRectF, cornerPx + spreadPx, cornerPx + spreadPx, glowPaint)
+        }
+    }
+
+    private fun drawAccentRimGlowInner(
+        canvas: Canvas,
+        bounds: RectF,
+        cornerPx: Float,
+        density: Float,
+        accentArgb: Int
+    ) {
+        val inset = 0.6f * density
+        glowRectF.set(
+            bounds.left + inset,
+            bounds.top + inset,
+            bounds.right - inset,
+            bounds.bottom - inset
+        )
+        glowPaint.strokeWidth = 1.25f * density
+        glowPaint.color = applyAlpha(accentArgb, 0.72f)
+        val innerCorner = (cornerPx - inset).coerceAtLeast(0f)
+        canvas.drawRoundRect(glowRectF, innerCorner, innerCorner, glowPaint)
     }
 
     private fun drawBackdropBlur(
@@ -87,17 +167,19 @@ class GlassCardRenderer {
         bounds: RectF,
         cornerPx: Float,
         blurRadiusPx: Float,
-        backdropNode: RenderNode?
+        backdropNode: RenderNode?,
+        moduleId: String
     ) {
         if (canvas.isHardwareAccelerated && backdropNode != null && blurRadiusPx > 0.5f) {
             val safeBlur = blurRadiusPx.coerceIn(1f, 80f)
             val width = bounds.width().roundToInt().coerceAtLeast(1)
             val height = bounds.height().roundToInt().coerceAtLeast(1)
-            if (cachedBlurRadiusPx != safeBlur) {
+            val blurNode = blurNodes.getOrPut(moduleId) { RenderNode("GlassCardBlur_$moduleId") }
+            if (cachedBlurRadiiPx[moduleId] != safeBlur) {
                 blurNode.setRenderEffect(
                     RenderEffect.createBlurEffect(safeBlur, safeBlur, Shader.TileMode.CLAMP)
                 )
-                cachedBlurRadiusPx = safeBlur
+                cachedBlurRadiiPx[moduleId] = safeBlur
             }
             blurNode.setPosition(0, 0, width, height)
             val rec = blurNode.beginRecording(width, height)
@@ -125,7 +207,8 @@ class GlassCardRenderer {
         cornerPx: Float,
         density: Float,
         borderAlpha: Float,
-        isOneUi: Boolean
+        isOneUi: Boolean,
+        borderColor: Int
     ) {
         val topAlpha = (if (isOneUi) borderAlpha * 1.45f else borderAlpha).coerceIn(0.12f, 0.78f)
         val bottomAlpha = (borderAlpha * 0.30f).coerceIn(0.05f, 0.28f)
@@ -136,8 +219,8 @@ class GlassCardRenderer {
             bounds.left,
             bounds.bottom,
             intArrayOf(
-                applyAlpha(Color.WHITE, topAlpha),
-                applyAlpha(Color.WHITE, bottomAlpha)
+                applyAlpha(borderColor, topAlpha),
+                applyAlpha(borderColor, bottomAlpha)
             ),
             null,
             Shader.TileMode.CLAMP

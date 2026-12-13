@@ -1,29 +1,37 @@
 # GlassCanvas
 
-**A pro-grade, customizable interactive live wallpaper studio for Android 13–17 — built around a single 1:1 hardware-accelerated rendering engine (Canvas + AGSL `RuntimeShader` + `RenderEffect` frosted glass), foldable dual-screen layouts, a collapsible floating tool pill, and Figma-style freeform snapping.**
+**GlassCanvas** is a high-craft Android 13–17 interactive live wallpaper studio built with Jetpack Compose, AGSL `RuntimeShader`, hardware-accelerated `RenderEffect` blur, Room 3, and DataStore.
 
-## Highlights
+Design freeform frosted-glass home screens with live telemetry, One UI–style active quick toggles, 3rd-party Android Quick Settings tile imports, custom docks & nested folders, personal calendar agenda, global search, and zero-drain OLED backgrounds—all rendered directly on the live wallpaper canvas without home-screen widget grid limitations.
 
-- **1:1 Full-Screen Live Editor & Collapsible Floating Tool Pill:** The main screen *is* your live edge-to-edge wallpaper canvas. A draggable, edge-snapping **black-with-white-outline** tool button sits at low opacity (~28%) when collapsed so it stays visible over any wallpaper without blocking your art, expanding into an opaque vertical pill whose tools open semi-transparent popups over the live canvas.
-- **Pro Freeform Layout, Resizable Grid & Magnetic Smart Guides:** Drag and resize freely with 8 handles (4 corners + 4 edges with 40dp touch targets), toggleable resizable snap-to-grid (`8dp–32dp`), soft magnetic smart guides (screen & safe-area Top/Center/Bottom × Left/Center/Right, sibling edges/centers, equal gutter spacing, matching width/height), micro-haptics, live `X,Y / W×H` readout, and a selected-module mini-bar (Edit, Z-order, Lock, 1dp Fine Nudge, Duplicate, Delete).
-- **Auto Device, Display & Foldable Detection:** Automatically reads your device model, exact screen resolution(s), density, refresh rate (`Display.Mode`), and foldable/dual-screen hardware. On foldables (such as the Samsung Galaxy Z Fold 7), each preset maintains independent **Compact (Cover)** and **Expanded (Unfolded)** layouts that auto-switch seamlessly on fold/unfold.
-- **Real Frosted Glass & AGSL Procedural Shaders:** Render genuine hardware-accelerated `RenderNode` backdrop blur and crisp 1dp specular glass rims over gallery photos, gradients, or live AGSL shaders (*Aurora Mesh*, *Liquid Glass Flow*, *Starfield Drift*).
-- **Five Interactive v1 Modules:**
-  - **Clock, Date & Live Weather** (Open-Meteo — zero API key required)
-  - **System Stats** (Battery/Wattage/Temp, RAM, Storage, Network/Wi-Fi, Thermal Status)
-  - **Media Player** (Album art, progress, direct on-wallpaper Play/Pause/Prev/Next)
-  - **Notifications** (Priority-sorted unread app badges + translucent swipe-to-dismiss & tap-to-open sheet)
-  - **Quick Dock** (Direct-tap app launchers, web/LAN shortcuts with favicon fetching, and folders)
-- **Presets, Starter Templates & JSON Sharing:** Save multiple presets locally in Room, start from built-in templates, and export/import single-file `.json` presets.
+---
 
-## Build & Verification
+## Key Features
+
+- **Foldable-First Continuity (`COMPACT` ↔ `EXPANDED`):** Seamless cover-to-inner transitions across both the live wallpaper and `EditorActivity` (preserving Undo/Redo stacks across fold/unfold, auto-projecting single-profile presets via `ProfileFallbackProjector`, and prioritizing active-profile telemetry).
+- **One UI–Style Active Monochrome Tiles & 3rd-Party QS Tile Import:**
+  - Built-in circular monochrome vector toggles (**Wi-Fi, Bluetooth, Flashlight, VPN, Do Not Disturb, Location, Auto-Rotate, Power Saving, Airplane Mode, Volume, Camera, Settings**) with instant live active/inactive accent highlights via `BroadcastReceiver` (`RECEIVER_NOT_EXPORTED`) and `NetworkCallback`.
+  - Import installed **Android Quick Settings tiles** (e.g., Tailscale, Windscribe, Teleport, Quick Share) with optional **Shizuku (`13.1.5`)** 1-tap toggling (with explicit R8/ProGuard keep rules) and graceful standard Android fallbacks.
+- **Flexible Quick Dock & In-Sheet Nested Folders:**
+  - Mix Apps, Web/Intent Shortcuts, System Toggles, 3rd-party QS Tiles, **Nested Folders** (with in-sheet breadcrumb navigation), and **Popup Launchers** with explicit `Columns`×`Rows`, `+N` overflow pills, and `Show Labels`.
+- **Personal Calendar & Media Hub (RainDroid Parity):**
+  - **Month Calendar Popup:** Personal Android calendars (`READ_CALENDAR`), colored event dots, filter chips, selected-day agenda, and direct Calendar deep-linking with begin/end instance extras.
+  - **Media Hub & Album Art Card:** Scrollable layout (`1.25x` font-scale safe), live seekable progress bar, `-15s`/`+15s` skip controls, multi-source switcher, and high-contrast **Album Art Background** mode with full-opacity gradient scrim.
+- **Global Search & Universal Keyboard-Aware Popups:**
+  - Searches **Apps**, **Files** (`MediaStore` + `FileProvider`-backed All Files Access), **Chrome** (web search & direct URLs), and an **instant math calculator**, with `.imePadding()` lift & recenter across both overlay sheets and Editor popups.
+- **Zero-Drain OLED, Light/Dark Glass & Organic Shaders:**
+  - True 0-fps idle on `OLED_PURE_BLACK` in both the wallpaper engine and `EditorActivity`, full light/dark contrast across **Solar Glass (Light)** and dark themes, true multi-point **Organic Mesh Gradient** + live AGSL shaders, and a dedicated **Battery Manager** popup with 24-hour signed `%` delta graph.
+
+---
+
+## Building Locally
 
 ```bash
-# Linux / macOS
-./gradlew testDebugUnitTest lintDebug assembleDebug
-
-# Windows PowerShell
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system design and [`docs/integrations/open-meteo-weather.md`](docs/integrations/open-meteo-weather.md) for weather API details.
+On Windows PowerShell:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+```

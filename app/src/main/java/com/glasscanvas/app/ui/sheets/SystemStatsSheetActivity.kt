@@ -31,6 +31,7 @@ import com.glasscanvas.app.data.telemetry.SystemStatsSnapshot
 import com.glasscanvas.app.data.telemetry.ThermalLevel
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.ThemeConfig
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.util.Locale
 
@@ -108,12 +109,14 @@ class SystemStatsSheetActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        ForegroundOverlayTracker.onOverlayStarted()
         app.telemetryHub.start()
         app.systemStatsProvider.refreshNow()
     }
 
     override fun onStop() {
         app.telemetryHub.stop()
+        ForegroundOverlayTracker.onOverlayStopped()
         super.onStop()
     }
 
@@ -123,6 +126,8 @@ class SystemStatsSheetActivity : ComponentActivity() {
 
         val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
         val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
+        val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
+        val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
@@ -136,7 +141,9 @@ class SystemStatsSheetActivity : ComponentActivity() {
             TranslucentSheetScaffold(
                 title = title,
                 theme = theme,
-                onDismiss = { finish() },
+                onDismiss = { finishWithoutWindowTransition() },
+                originXFraction = originX,
+                originYFraction = originY,
                 headerActionLabel = "Refresh",
                 onHeaderAction = { app.systemStatsProvider.refreshNow() }
             ) {

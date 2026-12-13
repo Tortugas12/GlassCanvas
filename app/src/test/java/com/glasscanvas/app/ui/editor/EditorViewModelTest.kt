@@ -175,4 +175,193 @@ class EditorViewModelTest {
 
         assertFalse(vm.handleBackPress())
     }
+
+    @Test
+    fun `toggleMagneticSnap and deleteModule update preset state`() = runTest {
+        val vm = createVm(this)
+        val initialMagnetic = vm.state.value.preset.snapSettings.magneticEnabled
+        vm.toggleMagneticSnap()
+        advanceUntilIdle()
+        assertEquals(!initialMagnetic, vm.state.value.preset.snapSettings.magneticEnabled)
+
+        val targetId = vm.state.value.activeModules.first().id
+        val initialCount = vm.state.value.activeModules.size
+        vm.selectModule(targetId)
+        vm.deleteModule(targetId)
+        advanceUntilIdle()
+        assertEquals(initialCount - 1, vm.state.value.activeModules.size)
+        assertNull(vm.state.value.selectedModuleId)
+    }
+
+    @Test
+    fun `applySelectedStyleToAll applySelectedTextToAll and reset to global theme work across modules`() = runTest {
+        val vm = createVm(this)
+        val firstId = vm.state.value.activeModules.first().id
+        vm.selectModule(firstId)
+        vm.mutateSelectedModule { mod ->
+            mod.copy(
+                styleOverride = mod.styleOverride.copy(
+                    customCardStyle = com.glasscanvas.app.domain.model.CardStyle.SOLID_CARD,
+                    customAlpha = 0.72f,
+                    customCornerRadiusDp = 14f,
+                    customAccentArgb = 0xFF34D399L,
+                    customFontFamily = com.glasscanvas.app.domain.model.FontFamilyChoice.MONO,
+                    customFontScale = 1.25f,
+                    textAlign = com.glasscanvas.app.domain.model.TextAlignChoice.CENTER
+                )
+            )
+        }
+        advanceUntilIdle()
+
+        vm.applySelectedStyleToAll()
+        advanceUntilIdle()
+        assertEquals(com.glasscanvas.app.domain.model.CardStyle.SOLID_CARD, vm.state.value.preset.theme.cardStyle)
+        assertEquals(0.72f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+        assertEquals(14f, vm.state.value.preset.theme.cornerRadiusDp, 0.001f)
+        assertEquals(0xFF34D399L, vm.state.value.preset.theme.accentArgb)
+        assertTrue(vm.state.value.activeModules.all { it.styleOverride.customCardStyle == null && it.styleOverride.customAlpha == null })
+
+        vm.applySelectedTextToAll()
+        advanceUntilIdle()
+        assertEquals(com.glasscanvas.app.domain.model.FontFamilyChoice.MONO, vm.state.value.preset.theme.fontFamily)
+        assertEquals(1.25f, vm.state.value.preset.theme.fontScale, 0.001f)
+        assertEquals(com.glasscanvas.app.domain.model.TextAlignChoice.CENTER, vm.state.value.preset.theme.textAlign)
+        assertTrue(vm.state.value.activeModules.all { it.styleOverride.customFontFamily == null && it.styleOverride.textAlign == null })
+
+        vm.mutateSelectedModule { mod ->
+            mod.copy(styleOverride = mod.styleOverride.copy(customAlpha = 0.55f, customTitle = "Custom"))
+        }
+        advanceUntilIdle()
+        assertTrue(EditorCardStyleActions.hasAnyCustomStyleOverrides(vm.state.value.preset))
+
+        vm.resetSelectedToGlobalTheme()
+        advanceUntilIdle()
+        assertEquals(com.glasscanvas.app.domain.model.ModuleStyleOverride(), vm.state.value.selectedModule?.styleOverride)
+
+        vm.mutateSelectedModule { mod ->
+            mod.copy(styleOverride = mod.styleOverride.copy(customCornerRadiusDp = 8f))
+        }
+        advanceUntilIdle()
+        vm.resetAllOverridesToGlobalTheme()
+        advanceUntilIdle()
+        assertFalse(EditorCardStyleActions.hasAnyCustomStyleOverrides(vm.state.value.preset))
+    }
+
+    @Test
+    fun `observeSources syncs preset when repository emits newer updatedAtEpochMs`() = runTest(kotlinx.coroutines.test.UnconfinedTestDispatcher()) {
+        var now = 1_000L
+        val repo = PresetRepository(FakePresetDao(), FakePrefsStore(), clockMs = { now })
+        val vm = EditorViewModel(repo, backgroundScope)
+        vm.observeSources()
+        advanceUntilIdle()
+
+        val current = vm.state.value.preset
+        val updatedModules = current.compactModules.mapIndexed { index, mod ->
+            if (index == 0) mod.copy(config = mod.config.copy(weatherCity = "Tokyo")) else mod
+        }
+        now += 5_000L
+        val externalUpdate = current.copy(compactModules = updatedModules)
+        repo.savePreset(externalUpdate)
+        advanceUntilIdle()
+
+        assertEquals("Tokyo", vm.state.value.preset.compactModules.first().config.weatherCity)
+    }
+
+    @Test
+    fun `ten consecutive 4px drags break cleanly past magnetic snap threshold`() = runTest {
+        val vm = createVm(this)
+        val mod = vm.state.value.activeModules.first()
+        vm.selectModule(mod.id)
+        // Place module flush against left edge (x = 0, a magnetic snap target)
+        vm.mutateSelectedModule {
+            it.copy(bounds = com.glasscanvas.app.domain.model.ModuleBounds(0f, 0.2f, 0.4f, 0.2f))
+        }
+        advanceUntilIdle()
+
+        vm.beginGesture()
+        repeat(10) {
+            vm.dragSelected(4f, 0f)
+        }
+        val xAfter = vm.state.value.selectedModule!!.bounds.x * 1000f
+        vm.endGesture()
+
+        assertTrue("Expected accumulated 40px drag to break 16px magnetic lock, got $xAfter", xAfter > 30f)
+    }
+
+    @Test
+    fun `ten consecutive 4px resizes break cleanly past magnetic snap threshold`() = runTest {
+        val vm = createVm(this)
+        val mod = vm.state.value.activeModules.first()
+        vm.selectModule(mod.id)
+        // Right edge at 500px (canvas center, a magnetic snap target)
+        vm.mutateSelectedModule {
+            it.copy(bounds = com.glasscanvas.app.domain.model.ModuleBounds(0.1f, 0.2f, 0.4f, 0.2f))
+        }
+        advanceUntilIdle()
+
+        vm.beginGesture()
+        repeat(10) {
+            vm.resizeSelected(ResizeHandle.RIGHT, 4f, 0f)
+        }
+        val rightAfter = vm.state.value.selectedModule!!.bounds.let { (it.x + it.width) * 1000f }
+        vm.endGesture()
+
+        assertTrue("Expected accumulated 40px resize to break 16px magnetic lock at 500px, got $rightAfter", rightAfter > 530f)
+    }
+
+    @Test
+    fun `applySelectedStyleToAll promotes customGlowEnabled to global theme`() = runTest {
+        val vm = createVm(this)
+        val mod = vm.state.value.activeModules.first()
+        vm.selectModule(mod.id)
+        vm.mutateSelectedModule {
+            it.copy(styleOverride = it.styleOverride.copy(customGlowEnabled = true))
+        }
+        advanceUntilIdle()
+
+        vm.applySelectedStyleToAll()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.preset.theme.glowEnabled)
+        assertNull(vm.state.value.selectedModule!!.styleOverride.customGlowEnabled)
+    }
+
+    @Test
+    fun `applyThemePack applies matching background only when requested`() = runTest {
+        val vm = createVm(this)
+        val originalBg = vm.state.value.preset.background
+        val pack = com.glasscanvas.app.domain.template.BuiltInThemes.all.first { it.id == "oled_obsidian" }
+
+        vm.applyThemePack(pack, applyBackground = false)
+        advanceUntilIdle()
+        assertEquals(pack.theme, vm.state.value.preset.theme)
+        assertEquals(originalBg, vm.state.value.preset.background)
+
+        vm.applyThemePack(pack, applyBackground = true)
+        advanceUntilIdle()
+        assertEquals(pack.theme, vm.state.value.preset.theme)
+        assertEquals(pack.background, vm.state.value.preset.background)
+    }
+
+    @Test
+    fun `physical fold and unfold posture updates activeProfile`() = runTest {
+        val vm = createVm(this)
+        advanceUntilIdle()
+
+        vm.updateDisplayProfile(
+            com.glasscanvas.app.domain.model.DeviceDisplayProfile(
+                activeProfile = ScreenProfile.EXPANDED,
+                isFoldable = true
+            )
+        )
+        assertEquals(ScreenProfile.EXPANDED, vm.state.value.activeProfile)
+
+        vm.updateDisplayProfile(
+            com.glasscanvas.app.domain.model.DeviceDisplayProfile(
+                activeProfile = ScreenProfile.COMPACT,
+                isFoldable = true
+            )
+        )
+        assertEquals(ScreenProfile.COMPACT, vm.state.value.activeProfile)
+    }
 }

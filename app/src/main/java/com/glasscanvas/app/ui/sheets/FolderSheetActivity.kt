@@ -3,8 +3,10 @@ package com.glasscanvas.app.ui.sheets
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,30 +20,70 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AirplanemodeActive
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import com.glasscanvas.app.GlassCanvasApp
-import com.glasscanvas.app.data.telemetry.QuickDockResolver
 import com.glasscanvas.app.domain.model.DockItem
+import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.domain.model.ThemeConfig
-import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.domain.model.UtilityAction
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
+import com.glasscanvas.app.ui.editor.DockItemsEditorSection
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 object FolderSheetResolver {
     fun resolveFolderModule(
@@ -72,31 +114,167 @@ object FolderSheetResolver {
     }
 }
 
+private data class FolderLaunchParams(
+    val moduleId: String? = null,
+    val profileName: String? = null,
+    val dockItemId: String? = null,
+    val overflowStartIndex: Int = -1,
+    val originX: Float = 0.5f,
+    val originY: Float = 0.5f
+)
+
 class FolderSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
+    private var launchParams by mutableStateOf(FolderLaunchParams())
+
+    private fun extractLaunchParams(source: Intent): FolderLaunchParams = FolderLaunchParams(
+        moduleId = source.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID),
+        profileName = source.getStringExtra(GlassWallpaperService.EXTRA_PROFILE),
+        dockItemId = source.getStringExtra(GlassWallpaperService.EXTRA_DOCK_ITEM_ID),
+        overflowStartIndex = source.getIntExtra(GlassWallpaperService.EXTRA_OVERFLOW_START_INDEX, -1),
+        originX = source.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f),
+        originY = source.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
+    )
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchParams = extractLaunchParams(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ForegroundOverlayTracker.onOverlayStarted()
+        app.telemetryHub.start()
+    }
+
+    override fun onStop() {
+        app.telemetryHub.stop()
+        ForegroundOverlayTracker.onOverlayStopped()
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
-        val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
+        launchParams = extractLaunchParams(intent)
 
         setContent {
+            val params = launchParams
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
+            val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
+            val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
-            val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
-            val title = FolderSheetResolver.resolveTitle(module)
-            val items = module?.config?.items.orEmpty()
+            val accentColor = Color(theme.accentArgb.toInt())
+            val module = FolderSheetResolver.resolveFolderModule(activePreset, params.moduleId, params.profileName)
+            val rootFolder = remember(module, params.dockItemId) {
+                if (!params.dockItemId.isNullOrBlank()) {
+                    module?.config?.items?.firstOrNull { it.id == params.dockItemId }
+                } else {
+                    null
+                }
+            }
+            val folderStack = remember(params.moduleId, params.dockItemId, params.overflowStartIndex) {
+                mutableStateListOf<String>()
+            }
+            var activeFolder: DockItem? = rootFolder
+            var rawItems: List<DockItem> = rootFolder?.folderItems ?: module?.config?.items.orEmpty()
+            for (folderId in folderStack) {
+                val next = rawItems.firstOrNull { it.id == folderId && it.itemType == DockItemType.FOLDER }
+                if (next != null) {
+                    activeFolder = next
+                    rawItems = next.folderItems
+                } else {
+                    break
+                }
+            }
+            val isInNestedFolder = folderStack.isNotEmpty()
+            val isOverflow = !isInNestedFolder && params.overflowStartIndex >= 0 && rootFolder == null
+            val items = if (isOverflow) {
+                rawItems.drop(params.overflowStartIndex.coerceAtMost(rawItems.size))
+            } else {
+                rawItems
+            }
+            val baseTitle = activeFolder?.label?.takeIf { it.isNotBlank() }
+                ?: FolderSheetResolver.resolveTitle(module)
+            val title = if (isOverflow) "$baseTitle • More" else baseTitle
+            var isManaging by remember { mutableStateOf(false) }
+            val installedApps = remember { app.quickDockResolver.listLaunchableApps() }
+            val scope = rememberCoroutineScope()
 
             TranslucentSheetScaffold(
                 title = title,
                 theme = theme,
-                onDismiss = { finish() }
+                onDismiss = { finishWithoutWindowTransition() },
+                originXFraction = params.originX,
+                originYFraction = params.originY,
+                headerActionLabel = when {
+                    isInNestedFolder -> "← Back"
+                    module != null && !isOverflow -> if (isManaging) "Done" else "Manage"
+                    else -> null
+                },
+                onHeaderAction = when {
+                    isInNestedFolder -> {
+                        {
+                            isManaging = false
+                            if (folderStack.isNotEmpty()) {
+                                folderStack.removeAt(folderStack.lastIndex)
+                            }
+                        }
+                    }
+                    module != null && !isOverflow -> {
+                        { isManaging = !isManaging }
+                    }
+                    else -> null
+                }
             ) {
-                if (items.isEmpty()) {
+                BackHandler(enabled = isInNestedFolder) {
+                    isManaging = false
+                    if (folderStack.isNotEmpty()) {
+                        folderStack.removeAt(folderStack.lastIndex)
+                    }
+                }
+                if (isManaging && activePreset != null && module != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        DockItemsEditorSection(
+                            items = rawItems,
+                            installedApps = installedApps,
+                            accentColor = accentColor,
+                            onItemsChanged = { updatedItems ->
+                                val preset = activePreset ?: return@DockItemsEditorSection
+                                val profile = runCatching { ScreenProfile.valueOf(params.profileName.orEmpty()) }
+                                    .getOrDefault(ScreenProfile.COMPACT)
+                                val updatedList = preset.modulesFor(profile).map { m ->
+                                    if (m.id == module.id) {
+                                        if (rootFolder != null) {
+                                            val updatedDock = m.config.items.map { d ->
+                                                if (d.id == rootFolder.id) d.copy(folderItems = updatedItems) else d
+                                            }
+                                            m.copy(config = m.config.copy(items = updatedDock))
+                                        } else {
+                                            m.copy(config = m.config.copy(items = updatedItems))
+                                        }
+                                    } else {
+                                        m
+                                    }
+                                }
+                                val updatedPreset = preset
+                                    .withModules(profile, updatedList)
+                                    .copy(updatedAtEpochMs = System.currentTimeMillis())
+                                scope.launch(Dispatchers.IO) {
+                                    app.presetRepository.savePreset(updatedPreset)
+                                }
+                            }
+                        )
+                    }
+                } else if (items.isEmpty()) {
                     Text(
-                        text = "No apps or links configured in this folder yet.",
+                        text = "No items yet — tap Manage to add apps, shortcuts, or utilities.",
                         color = Color(0xB3FFFFFF),
                         fontSize = 14.sp,
                         modifier = Modifier.padding(vertical = 18.dp)
@@ -110,27 +288,121 @@ class FolderSheetActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         items(items, key = { it.id }) { item ->
+                            val iconBitmap = remember(item.id, item.packageName, item.url, item.qsComponentName, iconVersion) {
+                                app.dockIconCache.getOrLoadIcon(item)
+                            }
+                            val isUtilityActive = item.itemType == DockItemType.UTILITY &&
+                                item.utilityAction != null &&
+                                telemetry.toggleState.isUtilityActive(item.utilityAction)
+                            val isQsActive = item.itemType == DockItemType.QS_TILE &&
+                                telemetry.toggleState.isQsTileActive(item)
+                            val isTileActive = isUtilityActive || isQsActive
+                            val isPopup = item.itemType == DockItemType.UTILITY &&
+                                item.utilityAction?.isPopupLauncher == true
+
+                            val pillBg = when {
+                                isPopup -> accentColor.copy(alpha = 0.28f)
+                                item.itemType == DockItemType.UTILITY || item.itemType == DockItemType.QS_TILE -> {
+                                    if (isTileActive) accentColor.copy(alpha = 0.90f) else Color(0x80262A34)
+                                }
+                                else -> accentColor.copy(alpha = 0.35f)
+                            }
+                            val pillBorderColor = when {
+                                isPopup -> accentColor.copy(alpha = 0.85f)
+                                (item.itemType == DockItemType.UTILITY || item.itemType == DockItemType.QS_TILE) && !isTileActive ->
+                                    Color(0x38FFFFFF)
+                                else -> Color.Transparent
+                            }
+                            val glyphTint = when {
+                                isPopup -> Color.White
+                                isTileActive -> if (accentColor.luminance() > 0.62f) Color(0xFF10131A) else Color.White
+                                item.itemType == DockItemType.UTILITY || item.itemType == DockItemType.QS_TILE ->
+                                    Color(0xDCEBF0FA)
+                                else -> Color.White
+                            }
+
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
                                     .background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
                                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
-                                    .clickable { launchItem(item) }
+                                    .clickable {
+                                        if (item.itemType == DockItemType.FOLDER) {
+                                            isManaging = false
+                                            folderStack.add(item.id)
+                                        } else {
+                                            launchItem(
+                                                item = item,
+                                                moduleId = params.moduleId,
+                                                profileName = params.profileName,
+                                                vpnActive = telemetry.toggleState.vpnActive
+                                            )
+                                        }
+                                    }
                                     .padding(10.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .background(Color(theme.accentArgb.toInt()).copy(alpha = 0.35f), CircleShape)
+                                        .clip(CircleShape)
+                                        .background(pillBg, CircleShape)
+                                        .then(
+                                            if (pillBorderColor != Color.Transparent) {
+                                                Modifier.border(1.dp, pillBorderColor, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 ) {
-                                    Text(
-                                        text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "?" },
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    if (item.itemType == DockItemType.QS_TILE) {
+                                        if (iconBitmap != null && !iconBitmap.isRecycled) {
+                                            Image(
+                                                bitmap = iconBitmap.asImageBitmap(),
+                                                contentDescription = item.label.ifBlank { "Quick Tile" },
+                                                colorFilter = ColorFilter.tint(glyphTint),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "QS" },
+                                                color = glyphTint,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    } else if (iconBitmap != null && !iconBitmap.isRecycled) {
+                                        Image(
+                                            bitmap = iconBitmap.asImageBitmap(),
+                                            contentDescription = item.label.ifBlank { item.packageName ?: "App icon" },
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                        )
+                                    } else if (item.itemType == DockItemType.UTILITY && item.utilityAction != null) {
+                                        Icon(
+                                            imageVector = utilityIcon(item.utilityAction),
+                                            contentDescription = item.utilityAction.displayName,
+                                            tint = glyphTint,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    } else if (item.itemType == DockItemType.FOLDER) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Folder,
+                                            contentDescription = item.label,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "?" },
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = item.label.ifBlank { item.packageName ?: item.url.orEmpty() },
@@ -147,16 +419,47 @@ class FolderSheetActivity : ComponentActivity() {
         }
     }
 
-    private fun launchItem(item: DockItem) {
-        val pkg = item.packageName?.takeIf { it.isNotBlank() }
-        if (pkg != null) {
-            app.quickDockResolver.buildLaunchIntent(pkg)?.let { intent ->
-                if (BalLaunchHelper.startActivitySafely(this, intent)) finish()
+    private fun utilityIcon(action: UtilityAction): ImageVector = when (action) {
+        UtilityAction.FLASHLIGHT -> Icons.Rounded.FlashlightOn
+        UtilityAction.WIFI_PANEL -> Icons.Rounded.Wifi
+        UtilityAction.BLUETOOTH_SETTINGS -> Icons.Rounded.Bluetooth
+        UtilityAction.VOLUME_PANEL -> Icons.AutoMirrored.Rounded.VolumeUp
+        UtilityAction.SYSTEM_SETTINGS -> Icons.Rounded.Settings
+        UtilityAction.CAMERA -> Icons.Rounded.CameraAlt
+        UtilityAction.GLASS_EDITOR -> Icons.Rounded.Edit
+        UtilityAction.OPEN_MEDIA_HUB -> Icons.Rounded.MusicNote
+        UtilityAction.OPEN_WEATHER -> Icons.Rounded.WbSunny
+        UtilityAction.OPEN_NOTIFICATIONS -> Icons.Rounded.Notifications
+        UtilityAction.OPEN_SYSTEM_STATS -> Icons.Rounded.Speed
+        UtilityAction.OPEN_CALENDAR -> Icons.Rounded.CalendarMonth
+        UtilityAction.OPEN_NOTES -> Icons.AutoMirrored.Rounded.StickyNote2
+        UtilityAction.DND_TOGGLE -> Icons.Rounded.DoNotDisturbOn
+        UtilityAction.LOCATION_SETTINGS -> Icons.Rounded.LocationOn
+        UtilityAction.AUTO_ROTATE -> Icons.Rounded.ScreenRotation
+        UtilityAction.POWER_SAVER -> Icons.Rounded.BatterySaver
+        UtilityAction.AIRPLANE_MODE -> Icons.Rounded.AirplanemodeActive
+        UtilityAction.VPN_SETTINGS -> Icons.Rounded.VpnKey
+        UtilityAction.OPEN_BATTERY -> Icons.Rounded.BatteryChargingFull
+        UtilityAction.OPEN_GLOBAL_SEARCH -> Icons.Rounded.Search
+    }
+
+    private fun launchItem(item: DockItem, moduleId: String?, profileName: String?, vpnActive: Boolean) {
+        if (item.itemType == DockItemType.FOLDER) return
+        if (app.quickDockResolver.launchDockItem(
+                context = this,
+                item = item,
+                utilityExecutor = app.dockUtilityExecutor,
+                shizukuBridge = app.shizukuBridge,
+                vpnActive = vpnActive,
+                moduleId = moduleId,
+                profileName = profileName,
+                originX = 0.5f,
+                originY = 0.5f
+            )
+        ) {
+            if (item.itemType != DockItemType.UTILITY || item.utilityAction != UtilityAction.FLASHLIGHT) {
+                finish()
             }
-            return
         }
-        val url = item.url?.let { QuickDockResolver.normalizeWebUrl(it) } ?: return
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-        if (BalLaunchHelper.startActivitySafely(this, intent)) finish()
     }
 }

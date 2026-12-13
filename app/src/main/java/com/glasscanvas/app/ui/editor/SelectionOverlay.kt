@@ -3,6 +3,7 @@ package com.glasscanvas.app.ui.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -12,12 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,6 +45,7 @@ import kotlin.math.roundToInt
 fun SelectionOverlay(
     state: EditorUiState,
     onSelectModule: (String?) -> Unit,
+    onEditModule: (String) -> Unit,
     onBeginGesture: () -> Unit,
     onDragSelected: (Float, Float) -> Unit,
     onResizeSelected: (ResizeHandle, Float, Float) -> Unit,
@@ -56,6 +62,8 @@ fun SelectionOverlay(
     val latestState = rememberUpdatedState(state)
     val density = LocalDensity.current
     val handleHitPx = with(density) { 40.dp.toPx() }
+    val editBadgeSizePx = with(density) { 28.dp.toPx() }
+    val editBadgeInsetPx = with(density) { 6.dp.toPx() }
     val selected = state.selectedModule
     val selectedRect = selected?.bounds?.toCanvasRect(state.canvasWidthPx, state.canvasHeightPx)
 
@@ -152,6 +160,33 @@ fun SelectionOverlay(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
+            }
+        }
+
+        if (state.activePopup == null) {
+            state.activeModules.filter { it.visible }.forEach { mod ->
+                val rect = mod.bounds.toCanvasRect(state.canvasWidthPx, state.canvasHeightPx)
+                val badgeX = (rect.right - editBadgeSizePx - editBadgeInsetPx)
+                    .coerceIn(rect.x, (state.canvasWidthPx - editBadgeSizePx).coerceAtLeast(0f))
+                val badgeY = (rect.y + editBadgeInsetPx)
+                    .coerceIn(0f, (state.canvasHeightPx - editBadgeSizePx).coerceAtLeast(0f))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset { IntOffset(badgeX.roundToInt(), badgeY.roundToInt()) }
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xD90A0F18), CircleShape)
+                        .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                        .clickable { onEditModule(mod.id) }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Edit ${mod.type.name}",
+                        tint = Color(0xFF7DD3FC),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
 

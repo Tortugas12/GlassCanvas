@@ -19,26 +19,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DevicesFold
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,12 +55,16 @@ import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.domain.model.ScreenProfile
 import kotlin.math.roundToInt
 
+private val GRID_STEP_OPTIONS_DP = listOf(8, 16, 24, 32)
+
 @Composable
 fun FloatingToolPill(
     state: EditorUiState,
     onExpandedChange: (Boolean) -> Unit,
     onOpenPopup: (ActivePopup) -> Unit,
+    onToggleMagnetic: () -> Unit,
     onToggleGrid: () -> Unit,
+    onSetGridStepDp: (Float) -> Unit,
     onToggleGuides: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -66,14 +75,28 @@ fun FloatingToolPill(
     val density = LocalDensity.current
     val marginPx = with(density) { 14.dp.toPx() }
     val circlePx = with(density) { 52.dp.toPx() }
-    val expandedWidthPx = with(density) { 128.dp.toPx() }
+    val expandedWidthPx = with(density) { 156.dp.toPx() }
 
     val maxCollapsedX = (state.canvasWidthPx - circlePx - marginPx).coerceAtLeast(marginPx)
     val maxExpandedX = (state.canvasWidthPx - expandedWidthPx - marginPx).coerceAtLeast(marginPx)
     val maxY = (state.canvasHeightPx - circlePx - marginPx * 2f).coerceAtLeast(marginPx)
 
+    var hasInitializedAnchor by remember { mutableStateOf(false) }
     var anchorX by remember { mutableFloatStateOf(maxCollapsedX) }
-    var anchorY by remember { mutableFloatStateOf(marginPx * 5f) }
+    var anchorY by remember { mutableFloatStateOf(maxY) }
+
+    LaunchedEffect(state.canvasWidthPx, state.canvasHeightPx) {
+        if (state.canvasWidthPx > 0f && state.canvasHeightPx > 0f) {
+            if (!hasInitializedAnchor) {
+                anchorX = maxCollapsedX
+                anchorY = (maxY - with(density) { 24.dp.toPx() }).coerceAtLeast(marginPx)
+                hasInitializedAnchor = true
+            } else {
+                anchorX = anchorX.coerceIn(marginPx, maxCollapsedX)
+                anchorY = anchorY.coerceIn(marginPx, maxY)
+            }
+        }
+    }
 
     val targetX = if (state.isToolPillExpanded) {
         anchorX.coerceIn(marginPx, maxExpandedX)
@@ -124,29 +147,57 @@ fun FloatingToolPill(
                     )
                 }
             } else {
+                val snap = state.preset.snapSettings
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
-                        .widthIn(min = 118.dp)
+                        .widthIn(min = 148.dp)
                         .background(Color.Black, RoundedCornerShape(24.dp))
                         .border(1.5.dp, Color.White, RoundedCornerShape(24.dp))
                         .padding(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     PillActionRow(Icons.Filled.Close, "Close") { onExpandedChange(false) }
-                    PillActionRow(Icons.Filled.Add, "Add") { onOpenPopup(ActivePopup.ADD_MODULE) }
-                    PillActionRow(Icons.Filled.Wallpaper, "Background") { onOpenPopup(ActivePopup.BACKGROUND) }
-                    PillActionRow(Icons.Filled.Palette, "Theme") { onOpenPopup(ActivePopup.THEME) }
-                    PillActionRow(Icons.Filled.Layers, "Presets") { onOpenPopup(ActivePopup.PRESETS) }
+                    PillActionRow(Icons.Filled.DashboardCustomize, "Cards") { onOpenPopup(ActivePopup.ADD_MODULE) }
+                    PillActionRow(
+                        icon = Icons.Filled.CenterFocusStrong,
+                        label = if (snap.magneticEnabled) "Magnetic ON" else "Magnetic OFF",
+                        accent = snap.magneticEnabled
+                    ) { onToggleMagnetic() }
                     PillActionRow(
                         icon = Icons.Filled.GridOn,
-                        label = if (state.preset.snapSettings.gridEnabled) "Grid ON" else "Grid OFF",
-                        accent = state.preset.snapSettings.gridEnabled
+                        label = if (snap.gridEnabled) "Grid ON" else "Grid OFF",
+                        accent = snap.gridEnabled
                     ) { onToggleGrid() }
+                    if (snap.gridEnabled) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                        ) {
+                            GRID_STEP_OPTIONS_DP.forEach { step ->
+                                val selected = snap.gridStepDp.roundToInt() == step
+                                Text(
+                                    text = "${step}dp",
+                                    color = if (selected) Color(0xFF0A0F1A) else Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) Color(0xFF7DD3FC) else Color(0x28FFFFFF))
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onSetGridStepDp(step.toFloat()) }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
                     PillActionRow(
                         icon = Icons.Filled.CropFree,
-                        label = if (state.preset.snapSettings.showSafeAreaGuides) "Guides ON" else "Guides OFF",
-                        accent = state.preset.snapSettings.showSafeAreaGuides
+                        label = if (snap.showSafeAreaGuides) "Guides ON" else "Guides OFF",
+                        accent = snap.showSafeAreaGuides
                     ) { onToggleGuides() }
+                    PillActionRow(Icons.Filled.Wallpaper, "Background") { onOpenPopup(ActivePopup.BACKGROUND) }
+                    PillActionRow(Icons.Filled.Palette, "Global Theme") { onOpenPopup(ActivePopup.THEME) }
+                    PillActionRow(Icons.Filled.Layers, "Presets") { onOpenPopup(ActivePopup.PRESETS) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillCompactIcon(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = state.canUndo, onClick = onUndo)
                         PillCompactIcon(Icons.AutoMirrored.Filled.Redo, "Redo", enabled = state.canRedo, onClick = onRedo)
@@ -176,6 +227,7 @@ private fun PillActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .padding(vertical = 5.dp, horizontal = 4.dp)
     ) {
@@ -196,6 +248,7 @@ private fun PillCompactIcon(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(34.dp)
+            .minimumInteractiveComponentSize()
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))

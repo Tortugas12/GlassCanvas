@@ -9,15 +9,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.engine.CanvasSceneRenderer
 import com.glasscanvas.app.engine.RenderSceneParams
+import com.glasscanvas.app.engine.WallpaperTouchGuard
 
 class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallback {
-    private val renderer = CanvasSceneRenderer(context.applicationContext)
+    private val renderer = CanvasSceneRenderer(
+        context = context.applicationContext,
+        dockIconCache = (context.applicationContext as? GlassCanvasApp)?.dockIconCache
+    )
     private var preset: PresetConfig? = null
     private var profile: ScreenProfile = ScreenProfile.COMPACT
     private var telemetry: TelemetrySnapshot = TelemetrySnapshot()
@@ -41,12 +46,13 @@ class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallb
         this.telemetry = telemetry
         this.onGeometryChanged = onGeometry
         rebuildParams(width, height)
+        updateLoopState()
         invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startLoop()
+        updateLoopState()
     }
 
     override fun onDetachedFromWindow() {
@@ -83,8 +89,22 @@ class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallb
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!isLoopActive) return
-        invalidate()
-        Choreographer.getInstance().postFrameCallback(this)
+        val bgType = preset?.background?.type
+        if (bgType != null && WallpaperTouchGuard.shouldRunContinuousLoop(bgType, hasRipple = false)) {
+            invalidate()
+            Choreographer.getInstance().postFrameCallback(this)
+        } else {
+            stopLoop()
+        }
+    }
+
+    private fun updateLoopState() {
+        val bgType = preset?.background?.type
+        if (isAttachedToWindow && bgType != null && WallpaperTouchGuard.shouldRunContinuousLoop(bgType, hasRipple = false)) {
+            startLoop()
+        } else {
+            stopLoop()
+        }
     }
 
     private fun startLoop() {

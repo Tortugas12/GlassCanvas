@@ -19,3 +19,4 @@ keystore.properties
 *-bundle-*.zip
 *.bundle
 *-github-secrets.txt
+*_modifications_rev_*.md

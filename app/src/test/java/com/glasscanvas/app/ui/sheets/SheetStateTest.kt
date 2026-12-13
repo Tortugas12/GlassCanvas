@@ -123,15 +123,32 @@ class SheetStateTest {
             ModuleType.QUICK_DOCK to GlassWallpaperService.SHEET_FOLDER,
             ModuleType.WEB_SHORTCUTS to GlassWallpaperService.SHEET_FOLDER,
             ModuleType.SYSTEM_STATS to GlassWallpaperService.SHEET_SYSTEM_STATS,
-            ModuleType.BATTERY_CARD to GlassWallpaperService.SHEET_SYSTEM_STATS,
+            ModuleType.BATTERY_CARD to GlassWallpaperService.SHEET_BATTERY,
             ModuleType.MEDIA_PLAYER to GlassWallpaperService.SHEET_MEDIA_HUB,
             ModuleType.CLOCK to GlassWallpaperService.SHEET_CLOCK_DETAIL,
-            ModuleType.CALENDAR_DATE to GlassWallpaperService.SHEET_CLOCK_DETAIL
+            ModuleType.CALENDAR_DATE to GlassWallpaperService.SHEET_CLOCK_DETAIL,
+            ModuleType.GLOBAL_SEARCH to GlassWallpaperService.SHEET_GLOBAL_SEARCH
         )
         assertEquals(ModuleType.entries.toSet(), expected.keys)
         for (type in ModuleType.entries) {
             assertEquals(expected[type], GlassWallpaperService.sheetClassNameFor(type))
         }
+    }
+
+    @Test
+    fun `popupEnabled guard suppresses sheet launch when disabled`() {
+        val enabledMod = ModuleInstance(
+            id = "mod-1",
+            type = ModuleType.BATTERY_CARD,
+            bounds = ModuleBounds(0f, 0f, 0.5f, 0.2f),
+            config = ModuleConfig(popupEnabled = true)
+        )
+        val disabledMod = enabledMod.copy(config = enabledMod.config.copy(popupEnabled = false))
+        assertEquals(
+            GlassWallpaperService.SHEET_BATTERY,
+            GlassWallpaperService.sheetClassNameOrNullFor(enabledMod)
+        )
+        assertNull(GlassWallpaperService.sheetClassNameOrNullFor(disabledMod))
     }
 
     @Test
@@ -193,7 +210,43 @@ class SheetStateTest {
         assertEquals("Play", idle.playPauseLabel)
         assertNull(idle.durationLabel)
         assertFalse(idle.canControl)
+        assertFalse(idle.canPlayPause)
         assertFalse(idle.canOpenPlayer)
+
+        val selectedCold = MediaHubSheetMapper.map(
+            MediaPlaybackSnapshot(
+                hasActiveSession = false,
+                packageName = "com.apple.android.music",
+                title = "Apple Music",
+                artist = "Ready to play",
+                isPlaying = false
+            )
+        )
+        assertEquals("Apple Music", selectedCold.title)
+        assertEquals("Ready to play", selectedCold.subtitle)
+        assertEquals("Ready", selectedCold.statusLabel)
+        assertEquals("Play", selectedCold.playPauseLabel)
+        assertFalse(selectedCold.canControl)
+        assertTrue(selectedCold.canPlayPause)
+        assertTrue(selectedCold.canOpenPlayer)
+    }
+
+    @Test
+    fun `sheet tap-origin clamping handles out-of-range and non-finite coordinates`() {
+        assertEquals(0.0f, SheetChromeSpec.clampOrigin(-0.4f), 0.0001f)
+        assertEquals(1.0f, SheetChromeSpec.clampOrigin(1.7f), 0.0001f)
+        assertEquals(0.35f, SheetChromeSpec.clampOrigin(0.35f), 0.0001f)
+        assertEquals(0.5f, SheetChromeSpec.clampOrigin(Float.NaN), 0.0001f)
+        assertEquals(0.5f, SheetChromeSpec.clampOrigin(Float.POSITIVE_INFINITY), 0.0001f)
+    }
+
+    @Test
+    fun `media source manager reducer reorders up and down safely`() {
+        val initial = listOf("a", "b", "c")
+        assertEquals(listOf("b", "a", "c"), MediaSourceManagerReducer.moveUp(initial, "b"))
+        assertEquals(initial, MediaSourceManagerReducer.moveUp(initial, "a"))
+        assertEquals(listOf("a", "c", "b"), MediaSourceManagerReducer.moveDown(initial, "b"))
+        assertEquals(initial, MediaSourceManagerReducer.moveDown(initial, "c"))
     }
 
     @Test

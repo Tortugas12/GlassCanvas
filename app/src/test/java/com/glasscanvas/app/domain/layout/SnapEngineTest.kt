@@ -152,4 +152,52 @@ class SnapEngineTest {
         assertEquals(SnapEngine.MIN_MODULE_SIZE_PX, result.rect.width, 0.01f)
         assertEquals(SnapEngine.MIN_MODULE_SIZE_PX, result.rect.height, 0.01f)
     }
+
+    @Test
+    fun snapDrag_freeformWhenGridAndMagneticDisabledProducesNoGuides() {
+        val sibling = CanvasRect(x = 100f, y = 300f, width = 400f, height = 200f)
+        // Within magnetic threshold of safeArea.x (48) and sibling.y (300)
+        val raw = CanvasRect(x = 56f, y = 308f, width = 300f, height = 200f)
+        val result = SnapEngine.snapDrag(
+            raw = raw,
+            canvasW = canvasW,
+            canvasH = canvasH,
+            safeArea = safeArea,
+            siblings = listOf(sibling),
+            gridEnabled = false,
+            gridStepPx = 24f,
+            magneticEnabled = false
+        )
+
+        assertFalse(result.snappedX)
+        assertFalse(result.snappedY)
+        assertTrue(result.guides.isEmpty())
+        assertEquals(56f, result.rect.x, 0.01f)
+        assertEquals(308f, result.rect.y, 0.01f)
+    }
+
+    @Test
+    fun snapResize_freeformWhenGridAndMagneticDisabledProducesNoGuides() {
+        val sibling = CanvasRect(x = 80f, y = 200f, width = 360f, height = 220f)
+        val original = CanvasRect(x = 500f, y = 600f, width = 300f, height = 180f)
+        val result = SnapEngine.snapResize(
+            original = original,
+            handle = ResizeHandle.BOTTOM_RIGHT,
+            dx = 68f,
+            dy = 32f,
+            canvasW = canvasW,
+            canvasH = canvasH,
+            safeArea = safeArea,
+            siblings = listOf(sibling),
+            gridEnabled = false,
+            gridStepPx = 24f,
+            magneticEnabled = false
+        )
+
+        assertFalse(result.snappedX)
+        assertFalse(result.snappedY)
+        assertTrue(result.guides.isEmpty())
+        assertEquals(368f, result.rect.width, 0.01f)
+        assertEquals(212f, result.rect.height, 0.01f)
+    }
 }

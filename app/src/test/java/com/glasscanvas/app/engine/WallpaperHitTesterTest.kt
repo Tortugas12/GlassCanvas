@@ -190,4 +190,40 @@ class WallpaperHitTesterTest {
         assertTrue(dockEdgeHit is WallpaperTapTarget.ModuleBody)
         assertEquals("dock", dockEdgeHit?.module?.id)
     }
+
+    @Test
+    fun `stray tap in outer corner of media control strip falls through to ModuleBody`() {
+        val media = ModuleInstance(
+            id = "media",
+            type = ModuleType.MEDIA_PLAYER,
+            bounds = ModuleBounds(0.1f, 0.4f, 0.8f, 0.2f),
+            zIndex = 2
+        )
+        val rect = media.bounds.toCanvasRect(1000f, 1000f)
+        // Top-left corner of the old 38% bottom-right control strip (34% width, 54% height)
+        val strayX = rect.x + rect.width * 0.35f
+        val strayY = rect.y + rect.height * 0.55f
+
+        val hit = WallpaperHitTester.hitTest(
+            x = strayX,
+            y = strayY,
+            canvasW = 1000f,
+            canvasH = 1000f,
+            modules = listOf(media)
+        )
+
+        assertTrue(hit is WallpaperTapTarget.ModuleBody)
+        assertEquals("media", hit?.module?.id)
+    }
+
+    @Test
+    fun `dockSlotRects centers partial last row horizontally for 3 items`() {
+        val squareCard = com.glasscanvas.app.domain.layout.CanvasRect(100f, 100f, 300f, 300f)
+        val slots = WallpaperHitTester.dockSlotRects(squareCard, itemCount = 3)
+        assertEquals(3, slots.size)
+        // First two items on top row, 3rd item centered on bottom row
+        assertEquals(slots[0].y, slots[1].y, 0.01f)
+        assertTrue(slots[2].y > slots[0].y)
+        assertEquals(squareCard.centerX, slots[2].centerX, 0.5f)
+    }
 }

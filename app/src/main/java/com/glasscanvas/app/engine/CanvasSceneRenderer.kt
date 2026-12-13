@@ -7,12 +7,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.core.net.toUri
+import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.PresetConfig
@@ -41,10 +44,13 @@ data class RenderSceneParams(
     val ripple: TouchRippleState? = null
 )
 
-class CanvasSceneRenderer(private val context: Context? = null) {
+class CanvasSceneRenderer(
+    private val context: Context? = null,
+    dockIconCache: DockIconCache? = null
+) {
 
     private val cardRenderer = GlassCardRenderer()
-    private val contentRenderer = ModuleContentRenderer()
+    private val contentRenderer = ModuleContentRenderer(dockIconCache)
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -56,31 +62,59 @@ class CanvasSceneRenderer(private val context: Context? = null) {
     private var cachedProgram: ShaderProgram? = null
     private var cachedShader: RuntimeShader? = null
     private var cachedImageUri: String? = null
+    private var cachedImageFailedUri: String? = null
+    private var cachedImageBucket: Int = -1
     private var cachedImageBitmap: Bitmap? = null
+    private val activeModuleIds = HashSet<String>()
     private val dstRect = RectF()
 
     fun render(canvas: Canvas, params: RenderSceneParams) {
         val w = params.widthPx.coerceAtLeast(1)
         val h = params.heightPx.coerceAtLeast(1)
         val bg = params.preset.background
+        val weatherMode = AgslShaders.weatherModeFor(params.telemetry.weather.snapshot)
+        val accentArgb = params.preset.theme.accentArgb.toInt()
 
         val activeBackdropNode: RenderNode? = if (canvas.isHardwareAccelerated) {
             backdropNode.setPosition(0, 0, w, h)
             val rec = backdropNode.beginRecording(w, h)
-            drawBackground(rec, w.toFloat(), h.toFloat(), bg, params.timeSec, params.parallaxX, params.parallaxY)
+            drawBackground(
+                canvas = rec,
+                width = w.toFloat(),
+                height = h.toFloat(),
+                config = bg,
+                timeSec = params.timeSec,
+                parallaxX = params.parallaxX,
+                parallaxY = params.parallaxY,
+                weatherMode = weatherMode,
+                accentArgb = accentArgb
+            )
             backdropNode.endRecording()
             canvas.drawRenderNode(backdropNode)
             backdropNode
         } else {
-            drawBackground(canvas, w.toFloat(), h.toFloat(), bg, params.timeSec, params.parallaxX, params.parallaxY)
+            drawBackground(
+                canvas = canvas,
+                width = w.toFloat(),
+                height = h.toFloat(),
+                config = bg,
+                timeSec = params.timeSec,
+                parallaxX = params.parallaxX,
+                parallaxY = params.parallaxY,
+                weatherMode = weatherMode,
+                accentArgb = accentArgb
+            )
             null
         }
 
         val modules = WallpaperHitTester.filterVisibleModules(
-            modules = params.preset.modulesFor(params.profile),
+            modules = ProfileFallbackProjector.resolveModules(params.preset, params.profile),
             isLockScreen = params.isLockScreen
         )
+        activeModuleIds.clear()
+        val skipBlur = bg.type == BackgroundType.OLED_PURE_BLACK || bg.type == BackgroundType.SOLID_COLOR
         for (module in modules) {
+            activeModuleIds.add(module.id)
             val rect = module.bounds.toCanvasRect(w.toFloat(), h.toFloat())
             cardRenderer.drawCard(
                 canvas = canvas,
@@ -91,7 +125,9 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                 density = params.density,
                 theme = params.preset.theme,
                 override = module.styleOverride,
-                backdropNode = activeBackdropNode
+                backdropNode = activeBackdropNode,
+                moduleId = module.id,
+                skipBlur = skipBlur
             )
             contentRenderer.drawContent(
                 canvas = canvas,
@@ -103,8 +139,9 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                 nowEpochMs = params.nowEpochMs
             )
         }
+        cardRenderer.pruneNodes(activeModuleIds)
 
-        params.ripple?.let { drawRipple(canvas, it, params.timeSec, params.density, params.preset.theme.accentArgb.toInt()) }
+        params.ripple?.let { drawRipple(canvas, it, params.timeSec, params.density, accentArgb) }
     }
 
     private fun drawBackground(
@@ -114,16 +151,41 @@ class CanvasSceneRenderer(private val context: Context? = null) {
         config: BackgroundConfig,
         timeSec: Float,
         parallaxX: Float,
-        parallaxY: Float
+        parallaxY: Float,
+        weatherMode: Float,
+        accentArgb: Int
     ) {
         when (config.type) {
+            BackgroundType.OLED_PURE_BLACK -> {
+                bgPaint.shader = null
+                bgPaint.color = Color.BLACK
+                canvas.drawRect(0f, 0f, width, height, bgPaint)
+                if (config.oledEdgeGlow) {
+                    val glowColor = Color.argb(46, Color.red(accentArgb), Color.green(accentArgb), Color.blue(accentArgb))
+                    val midColor = Color.argb(14, Color.red(accentArgb), Color.green(accentArgb), Color.blue(accentArgb))
+                    bgPaint.shader = RadialGradient(
+                        width * 0.5f,
+                        height * 1.04f,
+                        max(width, height) * 0.65f,
+                        intArrayOf(glowColor, midColor, Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(0f, 0f, width, height, bgPaint)
+                    bgPaint.shader = null
+                }
+            }
             BackgroundType.SOLID_COLOR -> {
                 bgPaint.shader = null
                 bgPaint.color = config.primaryColorArgb.toInt()
                 canvas.drawRect(0f, 0f, width, height, bgPaint)
             }
             BackgroundType.CUSTOM_IMAGE -> {
-                val bmp = resolveImageBitmap(config.imageUri)
+                val bmp = resolveImageBitmap(
+                    uriString = config.imageUri,
+                    targetW = width.roundToInt().coerceAtLeast(1),
+                    targetH = height.roundToInt().coerceAtLeast(1)
+                )
                 if (bmp != null && !bmp.isRecycled) {
                     drawCenterCropBitmap(canvas, bmp, width, height)
                 } else {
@@ -132,7 +194,11 @@ class CanvasSceneRenderer(private val context: Context? = null) {
             }
             BackgroundType.AURORA_SHADER,
             BackgroundType.LIQUID_GLASS,
-            BackgroundType.MESH_GRADIENT -> {
+            BackgroundType.MESH_GRADIENT,
+            BackgroundType.WEATHER_LIVE,
+            BackgroundType.PRISM_CAUSTICS,
+            BackgroundType.CYBER_TOPO,
+            BackgroundType.SILK_RIBBONS -> {
                 val program = AgslShaders.programFor(config.type)
                 val shader = if (program != null && canvas.isHardwareAccelerated) {
                     obtainShader(program)
@@ -141,7 +207,17 @@ class CanvasSceneRenderer(private val context: Context? = null) {
                 }
                 if (shader != null) {
                     val updated = runCatching {
-                        AgslShaders.updateUniforms(shader, width, height, timeSec, parallaxX, parallaxY, config)
+                        AgslShaders.updateUniforms(
+                            shader = shader,
+                            width = width,
+                            height = height,
+                            timeSec = timeSec,
+                            parallaxX = parallaxX,
+                            parallaxY = parallaxY,
+                            config = config,
+                            program = program,
+                            weatherMode = weatherMode
+                        )
                     }.isSuccess
                     if (updated) {
                         bgPaint.shader = shader
@@ -156,10 +232,12 @@ class CanvasSceneRenderer(private val context: Context? = null) {
             }
         }
 
-        val dim = config.dimAlpha.coerceIn(0f, 0.85f)
-        if (dim > 0.005f) {
-            scrimPaint.color = Color.argb((dim * 255f).roundToInt(), 0, 0, 0)
-            canvas.drawRect(0f, 0f, width, height, scrimPaint)
+        if (config.type != BackgroundType.OLED_PURE_BLACK) {
+            val dim = config.dimAlpha.coerceIn(0f, 0.85f)
+            if (dim > 0.005f) {
+                scrimPaint.color = Color.argb((dim * 255f).roundToInt(), 0, 0, 0)
+                canvas.drawRect(0f, 0f, width, height, scrimPaint)
+            }
         }
     }
 
@@ -193,19 +271,47 @@ class CanvasSceneRenderer(private val context: Context? = null) {
         canvas.drawRect(0f, 0f, width, height, bgPaint)
     }
 
-    private fun resolveImageBitmap(uriString: String?): Bitmap? {
+    private fun resolveImageBitmap(uriString: String?, targetW: Int, targetH: Int): Bitmap? {
         val ctx = context ?: return null
         if (uriString.isNullOrBlank()) return null
-        if (cachedImageUri == uriString && cachedImageBitmap?.isRecycled == false) {
+        if (uriString == cachedImageFailedUri) return null
+        val targetBucket = ((max(targetW, targetH).coerceAtLeast(1) + 127) / 128) * 128
+        if (cachedImageUri == uriString &&
+            cachedImageBucket == targetBucket &&
+            cachedImageBitmap?.isRecycled == false
+        ) {
             return cachedImageBitmap
         }
         cachedImageUri = uriString
-        cachedImageBitmap = runCatching {
-            ctx.contentResolver.openInputStream(uriString.toUri())?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+        cachedImageBucket = targetBucket
+        val decoded = runCatching {
+            val uri = uriString.toUri()
+            val boundsOpts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                return@runCatching null
+            }
+            val sampleSize = calculateInSampleSize(
+                srcWidth = boundsOpts.outWidth,
+                srcHeight = boundsOpts.outHeight,
+                reqWidth = targetW,
+                reqHeight = targetH
+            )
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
             }
         }.getOrNull()
-        return cachedImageBitmap
+        cachedImageBitmap = decoded
+        cachedImageFailedUri = if (decoded == null) uriString else null
+        return decoded
     }
 
     private fun drawCenterCropBitmap(canvas: Canvas, bitmap: Bitmap, width: Float, height: Float) {
@@ -237,5 +343,28 @@ class CanvasSceneRenderer(private val context: Context? = null) {
 
     companion object {
         const val RIPPLE_DURATION_SEC = 0.45f
+        private const val MAX_DECODED_DIMENSION_PX = 4096
+
+        internal fun calculateInSampleSize(
+            srcWidth: Int,
+            srcHeight: Int,
+            reqWidth: Int,
+            reqHeight: Int,
+            maxDimension: Int = MAX_DECODED_DIMENSION_PX
+        ): Int {
+            if (srcWidth <= 0 || srcHeight <= 0) return 1
+            val safeReqW = reqWidth.coerceAtLeast(1)
+            val safeReqH = reqHeight.coerceAtLeast(1)
+            var sampleSize = 1
+            while ((srcWidth / (sampleSize * 2)) >= safeReqW &&
+                (srcHeight / (sampleSize * 2)) >= safeReqH
+            ) {
+                sampleSize *= 2
+            }
+            while (max(srcWidth, srcHeight) / sampleSize > maxDimension) {
+                sampleSize *= 2
+            }
+            return sampleSize
+        }
     }
 }
