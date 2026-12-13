@@ -21,3 +21,9 @@
 -keep class * extends androidx.room3.RoomDatabase
 -keep @androidx.room3.Entity class *
 -keep class com.glasscanvas.app.data.db.** { *; }
+
+# Keep Shizuku reflection entry points
+-keep class rikka.shizuku.Shizuku {
+    private static rikka.shizuku.ShizukuRemoteProcess newProcess(java.lang.String[], java.lang.String[], java.lang.String);
+}
+-keep class rikka.shizuku.ShizukuRemoteProcess { *; }

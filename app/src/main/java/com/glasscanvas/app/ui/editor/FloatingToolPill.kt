@@ -32,9 +32,12 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,8 +81,22 @@ fun FloatingToolPill(
     val maxExpandedX = (state.canvasWidthPx - expandedWidthPx - marginPx).coerceAtLeast(marginPx)
     val maxY = (state.canvasHeightPx - circlePx - marginPx * 2f).coerceAtLeast(marginPx)
 
+    var hasInitializedAnchor by remember { mutableStateOf(false) }
     var anchorX by remember { mutableFloatStateOf(maxCollapsedX) }
-    var anchorY by remember { mutableFloatStateOf(marginPx * 5f) }
+    var anchorY by remember { mutableFloatStateOf(maxY) }
+
+    LaunchedEffect(state.canvasWidthPx, state.canvasHeightPx) {
+        if (state.canvasWidthPx > 0f && state.canvasHeightPx > 0f) {
+            if (!hasInitializedAnchor) {
+                anchorX = maxCollapsedX
+                anchorY = (maxY - with(density) { 24.dp.toPx() }).coerceAtLeast(marginPx)
+                hasInitializedAnchor = true
+            } else {
+                anchorX = anchorX.coerceIn(marginPx, maxCollapsedX)
+                anchorY = anchorY.coerceIn(marginPx, maxY)
+            }
+        }
+    }
 
     val targetX = if (state.isToolPillExpanded) {
         anchorX.coerceIn(marginPx, maxExpandedX)
@@ -166,6 +183,7 @@ fun FloatingToolPill(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (selected) Color(0xFF7DD3FC) else Color(0x28FFFFFF))
+                                        .minimumInteractiveComponentSize()
                                         .clickable { onSetGridStepDp(step.toFloat()) }
                                         .padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
@@ -209,6 +227,7 @@ private fun PillActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .padding(vertical = 5.dp, horizontal = 4.dp)
     ) {
@@ -229,6 +248,7 @@ private fun PillCompactIcon(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(34.dp)
+            .minimumInteractiveComponentSize()
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))

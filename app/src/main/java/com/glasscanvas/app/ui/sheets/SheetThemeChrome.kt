@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -42,7 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,15 +103,27 @@ fun TranslucentSheetScaffold(
     }
 
     val sheetAlpha = SheetChromeSpec.resolvedSheetAlpha(theme.cardAlpha)
+    val isDark = theme.useDarkGlass
     val baseColor = Color(theme.cardTintArgb.toInt()).copy(alpha = 1f)
-    val surfaceColor = Color(
-        red = (baseColor.red * 0.25f).coerceIn(0.03f, 0.14f),
-        green = (baseColor.green * 0.25f).coerceIn(0.04f, 0.16f),
-        blue = (baseColor.blue * 0.25f).coerceIn(0.06f, 0.20f),
-        alpha = sheetAlpha
-    )
+    val surfaceColor = if (isDark) {
+        Color(
+            red = (baseColor.red * 0.25f).coerceIn(0.03f, 0.14f),
+            green = (baseColor.green * 0.25f).coerceIn(0.04f, 0.16f),
+            blue = (baseColor.blue * 0.25f).coerceIn(0.06f, 0.20f),
+            alpha = sheetAlpha
+        )
+    } else {
+        Color(0xF2F1F5F9)
+    }
+    val borderColor = if (isDark) Color(0x80FFFFFF) else Color(0x330F172A)
+    val headerTextColor = if (isDark) Color.White else Color(0xFF0F172A)
+    val closeTextColor = if (isDark) Color(0xCCFFFFFF) else Color(0xB30F172A)
     val cornerDp = theme.cornerRadiusDp.coerceIn(16f, 30f).dp
     val accentColor = Color(theme.accentArgb.toInt())
+    val containerHeightDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    val maxSheetHeight = (containerHeightDp * 0.82f).coerceIn(420.dp, 760.dp)
 
     val clampedOriginX = SheetChromeSpec.clampOrigin(originXFraction)
     val clampedOriginY = SheetChromeSpec.clampOrigin(originYFraction)
@@ -148,7 +163,7 @@ fun TranslucentSheetScaffold(
         triggerDismiss()
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    MaterialTheme(colorScheme = if (isDark) darkColorScheme() else lightColorScheme()) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -174,7 +189,7 @@ fun TranslucentSheetScaffold(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 580.dp)
+                    .heightIn(max = maxSheetHeight)
                     .graphicsLayer {
                         val p = enterProgress.value
                         val scale = SheetChromeSpec.ENTER_MIN_SCALE +
@@ -186,7 +201,7 @@ fun TranslucentSheetScaffold(
                         alpha = p * exitAlpha.value
                     }
                     .background(surfaceColor, RoundedCornerShape(cornerDp))
-                    .border(1.dp, Color(0x80FFFFFF), RoundedCornerShape(cornerDp))
+                    .border(1.dp, borderColor, RoundedCornerShape(cornerDp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -203,7 +218,7 @@ fun TranslucentSheetScaffold(
                 ) {
                     Text(
                         text = title,
-                        color = Color.White,
+                        color = headerTextColor,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -218,7 +233,7 @@ fun TranslucentSheetScaffold(
                             }
                         }
                         TextButton(onClick = triggerDismiss) {
-                            Text(text = "Close", color = Color(0xCCFFFFFF))
+                            Text(text = "Close", color = closeTextColor)
                         }
                     }
                 }

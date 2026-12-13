@@ -1,7 +1,9 @@
 package com.glasscanvas.app.ui.sheets
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
@@ -49,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,8 +114,33 @@ object FolderSheetResolver {
     }
 }
 
+private data class FolderLaunchParams(
+    val moduleId: String? = null,
+    val profileName: String? = null,
+    val dockItemId: String? = null,
+    val overflowStartIndex: Int = -1,
+    val originX: Float = 0.5f,
+    val originY: Float = 0.5f
+)
+
 class FolderSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
+    private var launchParams by mutableStateOf(FolderLaunchParams())
+
+    private fun extractLaunchParams(source: Intent): FolderLaunchParams = FolderLaunchParams(
+        moduleId = source.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID),
+        profileName = source.getStringExtra(GlassWallpaperService.EXTRA_PROFILE),
+        dockItemId = source.getStringExtra(GlassWallpaperService.EXTRA_DOCK_ITEM_ID),
+        overflowStartIndex = source.getIntExtra(GlassWallpaperService.EXTRA_OVERFLOW_START_INDEX, -1),
+        originX = source.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f),
+        originY = source.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
+    )
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchParams = extractLaunchParams(intent)
+    }
 
     override fun onStart() {
         super.onStart()
@@ -130,35 +158,45 @@ class FolderSheetActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
-        val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
-        val dockItemId = intent.getStringExtra(GlassWallpaperService.EXTRA_DOCK_ITEM_ID)
-        val overflowStartIndex = intent.getIntExtra(GlassWallpaperService.EXTRA_OVERFLOW_START_INDEX, -1)
-        val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
-        val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
+        launchParams = extractLaunchParams(intent)
 
         setContent {
+            val params = launchParams
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
             val accentColor = Color(theme.accentArgb.toInt())
-            val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
-            val nestedFolder = remember(module, dockItemId) {
-                if (!dockItemId.isNullOrBlank()) {
-                    module?.config?.items?.firstOrNull { it.id == dockItemId }
+            val module = FolderSheetResolver.resolveFolderModule(activePreset, params.moduleId, params.profileName)
+            val rootFolder = remember(module, params.dockItemId) {
+                if (!params.dockItemId.isNullOrBlank()) {
+                    module?.config?.items?.firstOrNull { it.id == params.dockItemId }
                 } else {
                     null
                 }
             }
-            val rawItems = nestedFolder?.folderItems ?: module?.config?.items.orEmpty()
-            val isOverflow = overflowStartIndex >= 0 && nestedFolder == null
+            val folderStack = remember(params.moduleId, params.dockItemId, params.overflowStartIndex) {
+                mutableStateListOf<String>()
+            }
+            var activeFolder: DockItem? = rootFolder
+            var rawItems: List<DockItem> = rootFolder?.folderItems ?: module?.config?.items.orEmpty()
+            for (folderId in folderStack) {
+                val next = rawItems.firstOrNull { it.id == folderId && it.itemType == DockItemType.FOLDER }
+                if (next != null) {
+                    activeFolder = next
+                    rawItems = next.folderItems
+                } else {
+                    break
+                }
+            }
+            val isInNestedFolder = folderStack.isNotEmpty()
+            val isOverflow = !isInNestedFolder && params.overflowStartIndex >= 0 && rootFolder == null
             val items = if (isOverflow) {
-                rawItems.drop(overflowStartIndex.coerceAtMost(rawItems.size))
+                rawItems.drop(params.overflowStartIndex.coerceAtMost(rawItems.size))
             } else {
                 rawItems
             }
-            val baseTitle = nestedFolder?.label?.takeIf { it.isNotBlank() }
+            val baseTitle = activeFolder?.label?.takeIf { it.isNotBlank() }
                 ?: FolderSheetResolver.resolveTitle(module)
             val title = if (isOverflow) "$baseTitle • More" else baseTitle
             var isManaging by remember { mutableStateOf(false) }
@@ -169,15 +207,34 @@ class FolderSheetActivity : ComponentActivity() {
                 title = title,
                 theme = theme,
                 onDismiss = { finishWithoutWindowTransition() },
-                originXFraction = originX,
-                originYFraction = originY,
-                headerActionLabel = if (module != null && !isOverflow) {
-                    if (isManaging) "Done" else "Manage"
-                } else null,
-                onHeaderAction = if (module != null && !isOverflow) {
-                    { isManaging = !isManaging }
-                } else null
+                originXFraction = params.originX,
+                originYFraction = params.originY,
+                headerActionLabel = when {
+                    isInNestedFolder -> "← Back"
+                    module != null && !isOverflow -> if (isManaging) "Done" else "Manage"
+                    else -> null
+                },
+                onHeaderAction = when {
+                    isInNestedFolder -> {
+                        {
+                            isManaging = false
+                            if (folderStack.isNotEmpty()) {
+                                folderStack.removeAt(folderStack.lastIndex)
+                            }
+                        }
+                    }
+                    module != null && !isOverflow -> {
+                        { isManaging = !isManaging }
+                    }
+                    else -> null
+                }
             ) {
+                BackHandler(enabled = isInNestedFolder) {
+                    isManaging = false
+                    if (folderStack.isNotEmpty()) {
+                        folderStack.removeAt(folderStack.lastIndex)
+                    }
+                }
                 if (isManaging && activePreset != null && module != null) {
                     Column(
                         modifier = Modifier
@@ -190,13 +247,13 @@ class FolderSheetActivity : ComponentActivity() {
                             accentColor = accentColor,
                             onItemsChanged = { updatedItems ->
                                 val preset = activePreset ?: return@DockItemsEditorSection
-                                val profile = runCatching { ScreenProfile.valueOf(profileName.orEmpty()) }
+                                val profile = runCatching { ScreenProfile.valueOf(params.profileName.orEmpty()) }
                                     .getOrDefault(ScreenProfile.COMPACT)
                                 val updatedList = preset.modulesFor(profile).map { m ->
                                     if (m.id == module.id) {
-                                        if (nestedFolder != null) {
+                                        if (rootFolder != null) {
                                             val updatedDock = m.config.items.map { d ->
-                                                if (d.id == nestedFolder.id) d.copy(folderItems = updatedItems) else d
+                                                if (d.id == rootFolder.id) d.copy(folderItems = updatedItems) else d
                                             }
                                             m.copy(config = m.config.copy(items = updatedDock))
                                         } else {
@@ -271,12 +328,17 @@ class FolderSheetActivity : ComponentActivity() {
                                     .background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
                                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
                                     .clickable {
-                                        launchItem(
-                                            item = item,
-                                            moduleId = moduleId,
-                                            profileName = profileName,
-                                            vpnActive = telemetry.toggleState.vpnActive
-                                        )
+                                        if (item.itemType == DockItemType.FOLDER) {
+                                            isManaging = false
+                                            folderStack.add(item.id)
+                                        } else {
+                                            launchItem(
+                                                item = item,
+                                                moduleId = params.moduleId,
+                                                profileName = params.profileName,
+                                                vpnActive = telemetry.toggleState.vpnActive
+                                            )
+                                        }
                                     }
                                     .padding(10.dp)
                             ) {
@@ -382,6 +444,7 @@ class FolderSheetActivity : ComponentActivity() {
     }
 
     private fun launchItem(item: DockItem, moduleId: String?, profileName: String?, vpnActive: Boolean) {
+        if (item.itemType == DockItemType.FOLDER) return
         if (app.quickDockResolver.launchDockItem(
                 context = this,
                 item = item,

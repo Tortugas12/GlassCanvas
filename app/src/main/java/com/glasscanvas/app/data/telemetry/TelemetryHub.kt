@@ -3,6 +3,8 @@ package com.glasscanvas.app.data.telemetry
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.domain.model.DeviceDisplayProfile
 import com.glasscanvas.app.domain.model.ModuleType
+import com.glasscanvas.app.domain.model.PresetConfig
+import com.glasscanvas.app.domain.model.ScreenProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class TelemetrySnapshot(
@@ -23,7 +24,7 @@ data class TelemetrySnapshot(
     val toggleState: SystemToggleStateSnapshot = SystemToggleStateSnapshot()
 )
 
-private data class WeatherTargetKey(
+data class WeatherTargetKey(
     val lat: Double?,
     val lon: Double?,
     val city: String,
@@ -90,18 +91,12 @@ class TelemetryHub(
         }
 
         weatherSyncJob = appScope.launch {
-            presetRepository.activePresetFlow
-                .map { preset ->
-                    val weatherModule = (preset?.compactModules.orEmpty() + preset?.expandedModules.orEmpty())
-                        .firstOrNull { it.visible && it.type == ModuleType.WEATHER }
-                        ?: return@map null
-                    WeatherTargetKey(
-                        lat = weatherModule.config.weatherLat,
-                        lon = weatherModule.config.weatherLon,
-                        city = weatherModule.config.weatherCity.trim(),
-                        useFahrenheit = weatherModule.config.useFahrenheit
-                    )
-                }
+            combine(
+                presetRepository.activePresetFlow,
+                displayInspector.profileFlow
+            ) { preset, displayProfile ->
+                resolveWeatherTarget(preset, displayProfile.activeProfile)
+            }
                 .distinctUntilChanged()
                 .collect { target ->
                     if (target == null) return@collect
@@ -142,5 +137,28 @@ class TelemetryHub(
         systemStatsProvider.stop()
         mediaSessionController.stop()
         systemToggleStateTracker?.stop()
+    }
+
+    companion object {
+        fun resolveWeatherTarget(
+            preset: PresetConfig?,
+            activeProfile: ScreenProfile
+        ): WeatherTargetKey? {
+            if (preset == null) return null
+            val ordered = when (activeProfile) {
+                ScreenProfile.EXPANDED -> preset.expandedModules + preset.compactModules
+                ScreenProfile.COMPACT -> preset.compactModules + preset.expandedModules
+            }
+            val visibleWeather = ordered.filter { it.visible && it.type == ModuleType.WEATHER }
+            val weatherModule = visibleWeather.firstOrNull {
+                it.config.weatherLat != null || it.config.weatherCity.isNotBlank()
+            } ?: visibleWeather.firstOrNull() ?: return null
+            return WeatherTargetKey(
+                lat = weatherModule.config.weatherLat,
+                lon = weatherModule.config.weatherLon,
+                city = weatherModule.config.weatherCity.trim(),
+                useFahrenheit = weatherModule.config.useFahrenheit
+            )
+        }
     }
 }

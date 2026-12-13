@@ -253,6 +253,7 @@ fun DockItemsEditorSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
                                 .clickable {
                                     onItemsChanged(
@@ -385,6 +386,7 @@ fun DockItemsEditorSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
                                     .clickable {
                                         onItemsChanged(
@@ -514,6 +516,7 @@ private fun ShizukuStatusBanner(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .background(bgColor, RoundedCornerShape(10.dp))
             .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .clickable {

@@ -3,12 +3,14 @@ package com.glasscanvas.app.domain.template
 import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.DockItem
+import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.ModuleBounds
 import com.glasscanvas.app.domain.model.ModuleConfig
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ThemeConfig
+import com.glasscanvas.app.domain.model.UtilityAction
 
 object BuiltInTemplates {
     const val ONE_UI_GLASS_ID = "builtin-one-ui-glass"
@@ -50,7 +52,7 @@ object BuiltInTemplates {
             mod("oneui-c-stats", ModuleType.SYSTEM_STATS, 0.52f, 0.26f, 0.42f, 0.16f, 2),
             mod("oneui-c-media", ModuleType.MEDIA_PLAYER, 0.06f, 0.44f, 0.88f, 0.14f, 3),
             mod("oneui-c-notif", ModuleType.NOTIFICATIONS, 0.06f, 0.60f, 0.88f, 0.19f, 4),
-            mod("oneui-c-dock", ModuleType.QUICK_DOCK, 0.06f, 0.82f, 0.88f, 0.10f, 5, defaultDockConfig())
+            mod("oneui-c-dock", ModuleType.QUICK_DOCK, 0.06f, 0.74f, 0.88f, 0.10f, 5, defaultDockConfig())
         ),
         expandedModules = listOf(
             mod("oneui-e-clock", ModuleType.CLOCK, 0.04f, 0.07f, 0.44f, 0.22f, 0),
@@ -59,7 +61,7 @@ object BuiltInTemplates {
             mod("oneui-e-media", ModuleType.MEDIA_PLAYER, 0.52f, 0.32f, 0.44f, 0.22f, 3),
             mod("oneui-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.57f, 0.58f, 0.24f, 4),
             mod("oneui-e-web", ModuleType.WEB_SHORTCUTS, 0.65f, 0.57f, 0.31f, 0.24f, 5, defaultWebConfig()),
-            mod("oneui-e-dock", ModuleType.QUICK_DOCK, 0.14f, 0.85f, 0.72f, 0.09f, 6, defaultDockConfig())
+            mod("oneui-e-dock", ModuleType.QUICK_DOCK, 0.14f, 0.76f, 0.72f, 0.09f, 6, defaultDockConfig())
         )
     )
 
@@ -89,7 +91,7 @@ object BuiltInTemplates {
             mod("aurora-c-weather", ModuleType.WEATHER, 0.06f, 0.43f, 0.42f, 0.16f, 2),
             mod("aurora-c-battery", ModuleType.BATTERY_CARD, 0.52f, 0.43f, 0.42f, 0.16f, 3),
             mod("aurora-c-notif", ModuleType.NOTIFICATIONS, 0.06f, 0.61f, 0.88f, 0.20f, 4),
-            mod("aurora-c-dock", ModuleType.QUICK_DOCK, 0.06f, 0.84f, 0.88f, 0.09f, 5, defaultDockConfig())
+            mod("aurora-c-dock", ModuleType.QUICK_DOCK, 0.06f, 0.75f, 0.88f, 0.09f, 5, defaultDockConfig())
         ),
         expandedModules = listOf(
             mod("aurora-e-clock", ModuleType.CLOCK, 0.04f, 0.07f, 0.30f, 0.22f, 0, ModuleConfig(use24HourClock = true)),
@@ -98,7 +100,7 @@ object BuiltInTemplates {
             mod("aurora-e-weather", ModuleType.WEATHER, 0.04f, 0.32f, 0.44f, 0.22f, 3),
             mod("aurora-e-media", ModuleType.MEDIA_PLAYER, 0.52f, 0.32f, 0.44f, 0.22f, 4),
             mod("aurora-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.57f, 0.92f, 0.23f, 5),
-            mod("aurora-e-dock", ModuleType.QUICK_DOCK, 0.16f, 0.84f, 0.68f, 0.09f, 6, defaultDockConfig())
+            mod("aurora-e-dock", ModuleType.QUICK_DOCK, 0.16f, 0.75f, 0.68f, 0.09f, 6, defaultDockConfig())
         )
     )
 
@@ -125,13 +127,13 @@ object BuiltInTemplates {
         compactModules = listOf(
             mod("min-c-clock", ModuleType.CLOCK, 0.10f, 0.12f, 0.80f, 0.18f, 0),
             mod("min-c-weather", ModuleType.WEATHER, 0.10f, 0.34f, 0.80f, 0.15f, 1),
-            mod("min-c-dock", ModuleType.QUICK_DOCK, 0.10f, 0.82f, 0.80f, 0.10f, 2, defaultDockConfig())
+            mod("min-c-dock", ModuleType.QUICK_DOCK, 0.10f, 0.74f, 0.80f, 0.10f, 2, defaultDockConfig())
         ),
         expandedModules = listOf(
             mod("min-e-clock", ModuleType.CLOCK, 0.12f, 0.14f, 0.36f, 0.24f, 0),
             mod("min-e-weather", ModuleType.WEATHER, 0.52f, 0.14f, 0.36f, 0.24f, 1),
             mod("min-e-media", ModuleType.MEDIA_PLAYER, 0.20f, 0.46f, 0.60f, 0.20f, 2),
-            mod("min-e-dock", ModuleType.QUICK_DOCK, 0.20f, 0.82f, 0.60f, 0.10f, 3, defaultDockConfig())
+            mod("min-e-dock", ModuleType.QUICK_DOCK, 0.20f, 0.74f, 0.60f, 0.10f, 3, defaultDockConfig())
         )
     )
 
@@ -162,7 +164,7 @@ object BuiltInTemplates {
             mod("bento-c-notif", ModuleType.NOTIFICATIONS, 0.05f, 0.42f, 0.90f, 0.20f, 4),
             mod("bento-c-folder", ModuleType.APP_FOLDER, 0.05f, 0.64f, 0.43f, 0.16f, 5, defaultFolderConfig()),
             mod("bento-c-web", ModuleType.WEB_SHORTCUTS, 0.52f, 0.64f, 0.43f, 0.16f, 6, defaultWebConfig()),
-            mod("bento-c-dock", ModuleType.QUICK_DOCK, 0.05f, 0.83f, 0.90f, 0.09f, 7, defaultDockConfig())
+            mod("bento-c-dock", ModuleType.QUICK_DOCK, 0.05f, 0.75f, 0.90f, 0.09f, 7, defaultDockConfig())
         ),
         expandedModules = listOf(
             mod("bento-e-clock", ModuleType.CLOCK, 0.04f, 0.06f, 0.30f, 0.22f, 0),
@@ -173,7 +175,7 @@ object BuiltInTemplates {
             mod("bento-e-folder", ModuleType.APP_FOLDER, 0.51f, 0.50f, 0.21f, 0.28f, 5, defaultFolderConfig()),
             mod("bento-e-web", ModuleType.WEB_SHORTCUTS, 0.75f, 0.50f, 0.21f, 0.28f, 6, defaultWebConfig()),
             mod("bento-e-battery", ModuleType.BATTERY_CARD, 0.04f, 0.62f, 0.45f, 0.16f, 7),
-            mod("bento-e-dock", ModuleType.QUICK_DOCK, 0.14f, 0.83f, 0.72f, 0.10f, 8, defaultDockConfig())
+            mod("bento-e-dock", ModuleType.QUICK_DOCK, 0.14f, 0.75f, 0.72f, 0.10f, 8, defaultDockConfig())
         )
     )
 
@@ -197,10 +199,34 @@ object BuiltInTemplates {
     private fun defaultDockConfig(): ModuleConfig = ModuleConfig(
         title = "Quick Dock",
         items = listOf(
-            DockItem(id = "dock-phone", label = "Phone", iconKey = "phone"),
-            DockItem(id = "dock-messages", label = "Messages", iconKey = "chat"),
-            DockItem(id = "dock-browser", label = "Browser", iconKey = "web"),
-            DockItem(id = "dock-camera", label = "Camera", iconKey = "camera")
+            DockItem(
+                id = "dock-search",
+                label = "Search",
+                iconKey = "search",
+                itemType = DockItemType.UTILITY,
+                utilityAction = UtilityAction.OPEN_GLOBAL_SEARCH
+            ),
+            DockItem(
+                id = "dock-notes",
+                label = "Notes",
+                iconKey = "notes",
+                itemType = DockItemType.UTILITY,
+                utilityAction = UtilityAction.OPEN_NOTES
+            ),
+            DockItem(
+                id = "dock-battery",
+                label = "Battery",
+                iconKey = "battery",
+                itemType = DockItemType.UTILITY,
+                utilityAction = UtilityAction.OPEN_BATTERY
+            ),
+            DockItem(
+                id = "dock-camera",
+                label = "Camera",
+                iconKey = "camera",
+                itemType = DockItemType.UTILITY,
+                utilityAction = UtilityAction.CAMERA
+            )
         )
     )
 

@@ -57,7 +57,8 @@ class GlassCardRenderer {
         theme: ThemeConfig,
         override: ModuleStyleOverride,
         backdropNode: RenderNode? = null,
-        moduleId: String = ""
+        moduleId: String = "",
+        skipBlur: Boolean = false
     ) {
         val style = override.customCardStyle ?: theme.cardStyle
         if (style == CardStyle.FRAMELESS) return
@@ -67,6 +68,7 @@ class GlassCardRenderer {
         val tintArgb = (override.customTintArgb ?: theme.cardTintArgb).toInt()
         val glowEnabled = override.customGlowEnabled ?: theme.glowEnabled
         val accentArgb = (override.customAccentArgb ?: theme.accentArgb).toInt()
+        val borderBaseColor = if (theme.useDarkGlass) Color.WHITE else Color.rgb(15, 23, 42)
         rectF.set(left, top, right, bottom)
 
         if (glowEnabled) {
@@ -75,20 +77,24 @@ class GlassCardRenderer {
 
         when (style) {
             CardStyle.FROSTED_GLASS -> {
-                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
+                if (!skipBlur) {
+                    drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
+                }
                 fillPaint.color = applyAlpha(tintArgb, alpha.coerceAtLeast(0.18f))
                 canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
                 if (override.showBorder) {
-                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha, isOneUi = false)
+                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha, isOneUi = false, borderColor = borderBaseColor)
                 }
             }
             CardStyle.ONE_UI_GLASS -> {
-                drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
+                if (!skipBlur) {
+                    drawBackdropBlur(canvas, rectF, cornerPx, theme.blurRadiusDp * density, backdropNode, moduleId)
+                }
                 val hollowAlpha = (alpha * 0.55f).coerceIn(0.06f, 0.35f)
                 fillPaint.color = applyAlpha(tintArgb, hollowAlpha)
                 canvas.drawRoundRect(rectF, cornerPx, cornerPx, fillPaint)
                 if (override.showBorder) {
-                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha.coerceAtLeast(0.26f), isOneUi = true)
+                    drawSpecularBorder(canvas, rectF, cornerPx, density, theme.borderAlpha.coerceAtLeast(0.26f), isOneUi = true, borderColor = borderBaseColor)
                 }
             }
             CardStyle.SOLID_CARD -> {
@@ -97,7 +103,7 @@ class GlassCardRenderer {
                 if (override.showBorder) {
                     borderPaint.strokeWidth = 1f * density
                     borderPaint.shader = null
-                    borderPaint.color = applyAlpha(Color.WHITE, theme.borderAlpha * 0.65f)
+                    borderPaint.color = applyAlpha(borderBaseColor, theme.borderAlpha * 0.65f)
                     canvas.drawRoundRect(rectF, cornerPx, cornerPx, borderPaint)
                 }
             }
@@ -201,7 +207,8 @@ class GlassCardRenderer {
         cornerPx: Float,
         density: Float,
         borderAlpha: Float,
-        isOneUi: Boolean
+        isOneUi: Boolean,
+        borderColor: Int
     ) {
         val topAlpha = (if (isOneUi) borderAlpha * 1.45f else borderAlpha).coerceIn(0.12f, 0.78f)
         val bottomAlpha = (borderAlpha * 0.30f).coerceIn(0.05f, 0.28f)
@@ -212,8 +219,8 @@ class GlassCardRenderer {
             bounds.left,
             bounds.bottom,
             intArrayOf(
-                applyAlpha(Color.WHITE, topAlpha),
-                applyAlpha(Color.WHITE, bottomAlpha)
+                applyAlpha(borderColor, topAlpha),
+                applyAlpha(borderColor, bottomAlpha)
             ),
             null,
             Shader.TileMode.CLAMP

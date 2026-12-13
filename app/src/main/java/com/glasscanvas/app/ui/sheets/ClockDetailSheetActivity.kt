@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -284,7 +285,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                             events = selectedDayEvents,
                             use24Hour = use24Hour,
                             accentColor = accentColor,
-                            onEventClick = { event -> openCalendarEvent(event.eventId) }
+                            onEventClick = { event -> openCalendarEvent(event) }
                         )
                     }
 
@@ -513,11 +514,12 @@ class ClockDetailSheetActivity : ComponentActivity() {
                     fontSize = 12.sp,
                     fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (allSelected) accentColor.copy(alpha = 0.24f) else Color(0x1AFFFFFF))
                         .border(1.dp, if (allSelected) accentColor else Color(0x33FFFFFF), RoundedCornerShape(14.dp))
                         .clickable { onClearFilter() }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
             }
             items(calendars, key = { it.id }) { cal ->
@@ -526,6 +528,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (selected) accentColor.copy(alpha = 0.24f) else Color(0x1AFFFFFF))
                         .border(1.dp, if (selected) accentColor else Color(0x33FFFFFF), RoundedCornerShape(14.dp))
@@ -654,9 +657,12 @@ class ClockDetailSheetActivity : ComponentActivity() {
         }
     }
 
-    private fun openCalendarEvent(eventId: Long) {
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
-        val viewIntent = Intent(Intent.ACTION_VIEW, uri)
+    private fun openCalendarEvent(event: CalendarEventItem) {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.eventId)
+        val viewIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.startEpochMs)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endEpochMs)
+        }
         if (BalLaunchHelper.startActivitySafely(this, viewIntent)) {
             finishWithoutWindowTransition()
         }

@@ -8,34 +8,30 @@ Design freeform frosted-glass home screens with live telemetry, One UI–style a
 
 ## Key Features
 
+- **Foldable-First Continuity (`COMPACT` ↔ `EXPANDED`):** Seamless cover-to-inner transitions across both the live wallpaper and `EditorActivity` (preserving Undo/Redo stacks across fold/unfold, auto-projecting single-profile presets via `ProfileFallbackProjector`, and prioritizing active-profile telemetry).
 - **One UI–Style Active Monochrome Tiles & 3rd-Party QS Tile Import:**
-  - Built-in circular monochrome vector toggles (**Wi-Fi, Bluetooth, Flashlight, VPN, Do Not Disturb, Location, Auto-Rotate, Power Saving, Airplane Mode, Volume, Camera, Settings**) that light up with your theme's accent fill when **Active** and dim to frosted dark gray when **Inactive**, refreshing instantly via live system broadcasts and network callbacks.
-  - Import installed **Android Quick Settings tiles** (e.g., Tailscale, Windscribe, Teleport, Quick Share) with their official monochrome icons and labels.
-  - **Optional Shizuku Bridge:** Uses Shizuku (`dev.rikka.shizuku:api:13.1.5`) when active for 1-tap silent QS tile and system toggling, automatically falling back to standard Android panels, broadcasts, or app launch when Shizuku isn't running.
-- **Flexible Quick Dock & Nested Folders:**
-  - Mix Apps, Web/Intent Shortcuts, System Toggles, 3rd-party QS Tiles, **Nested Folders** (2×2 mini-icon preview), and **Popup Launchers** (Media Hub, Weather, Notifications, System Stats, Battery Manager, Month Calendar, Pinned Notes, Global Search).
-  - Explicit **Columns** (`Auto`, `1–8`) and **Rows** (`Auto`, `1–6`) controls with tappable-floor auto-reduction, a tappable **`+N` overflow pill**, adjustable icon size, and a **Show Labels** toggle.
+  - Built-in circular monochrome vector toggles (**Wi-Fi, Bluetooth, Flashlight, VPN, Do Not Disturb, Location, Auto-Rotate, Power Saving, Airplane Mode, Volume, Camera, Settings**) with instant live active/inactive accent highlights via `BroadcastReceiver` (`RECEIVER_NOT_EXPORTED`) and `NetworkCallback`.
+  - Import installed **Android Quick Settings tiles** (e.g., Tailscale, Windscribe, Teleport, Quick Share) with optional **Shizuku (`13.1.5`)** 1-tap toggling (with explicit R8/ProGuard keep rules) and graceful standard Android fallbacks.
+- **Flexible Quick Dock & In-Sheet Nested Folders:**
+  - Mix Apps, Web/Intent Shortcuts, System Toggles, 3rd-party QS Tiles, **Nested Folders** (with in-sheet breadcrumb navigation), and **Popup Launchers** with explicit `Columns`×`Rows`, `+N` overflow pills, and `Show Labels`.
 - **Personal Calendar & Media Hub (RainDroid Parity):**
-  - **Month Calendar Popup:** Connects to your personal Android calendars (`READ_CALENDAR`), displays colored event dots on the month grid, lists selected-day events with calendar filter chips, and opens events in Android Calendar on tap.
-  - **Media Hub & Album Art Card:** Interactive seekable progress bar with live elapsed/total timestamps, `-15s` / `+15s` skip buttons alongside Prev / Play-Pause / Next, multi-source media switcher, and an optional **Album Art Background** mode on the wallpaper Media card.
-- **Global Search Card & Keyboard-Aware Popups:**
-  - Frosted-glass search bar card (plus dock launcher) opening a centered tap-zoom popup that searches **Apps**, **Files** (`MediaStore` + optional All Files Access), **Chrome** (web search, direct URL, recent queries), and an **instant math calculator**.
-  - **Universal IME-Aware Popups:** Every popup automatically lifts cleanly above the soft keyboard when typing and recenters when the keyboard closes.
-- **Weather, System Monitor, Battery Manager & Magnetic Studio Editor:**
-  - Open-Meteo weather with searchable City Picker, optional coarse GPS, and switchable **Vector / Classic Emoji / Hidden** weather icons pinned directly beside the temperature text.
-  - System Monitor with **Bars** or **Rings** display modes and an independent **Show Battery** toggle, plus a dedicated **Battery Manager** popup with a 24-hour usage graph and Power Saving toggle.
-  - Per-card **Tap to Open Popup** toggle, unsnapped `rawGestureRect` magnetic/grid breakout, 3-tab Card Design Menu, Accent Rim Glow, 8 Theme Studio packs, **OLED Pure Black**, and live AGSL shaders.
+  - **Month Calendar Popup:** Personal Android calendars (`READ_CALENDAR`), colored event dots, filter chips, selected-day agenda, and direct Calendar deep-linking with begin/end instance extras.
+  - **Media Hub & Album Art Card:** Scrollable layout (`1.25x` font-scale safe), live seekable progress bar, `-15s`/`+15s` skip controls, multi-source switcher, and high-contrast **Album Art Background** mode with full-opacity gradient scrim.
+- **Global Search & Universal Keyboard-Aware Popups:**
+  - Searches **Apps**, **Files** (`MediaStore` + `FileProvider`-backed All Files Access), **Chrome** (web search & direct URLs), and an **instant math calculator**, with `.imePadding()` lift & recenter across both overlay sheets and Editor popups.
+- **Zero-Drain OLED, Light/Dark Glass & Organic Shaders:**
+  - True 0-fps idle on `OLED_PURE_BLACK` in both the wallpaper engine and `EditorActivity`, full light/dark contrast across **Solar Glass (Light)** and dark themes, true multi-point **Organic Mesh Gradient** + live AGSL shaders, and a dedicated **Battery Manager** popup with 24-hour signed `%` delta graph.
 
 ---
 
 ## Building Locally
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
 
 On Windows PowerShell:
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```

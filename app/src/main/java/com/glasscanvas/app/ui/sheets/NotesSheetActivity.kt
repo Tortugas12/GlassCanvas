@@ -26,8 +26,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,11 +72,11 @@ class NotesSheetActivity : ComponentActivity() {
             val accentColor = Color(theme.accentArgb.toInt())
             val scope = rememberCoroutineScope()
 
-            var isComposing by remember { mutableStateOf(false) }
-            var editingId by remember { mutableStateOf<String?>(null) }
-            var titleDraft by remember { mutableStateOf("") }
-            var bodyDraft by remember { mutableStateOf("") }
-            var checklistDraft by remember { mutableStateOf("") }
+            var isComposing by rememberSaveable { mutableStateOf(false) }
+            var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+            var titleDraft by rememberSaveable { mutableStateOf("") }
+            var bodyDraft by rememberSaveable { mutableStateOf("") }
+            var checklistDraft by rememberSaveable { mutableStateOf("") }
 
             fun resetEditor() {
                 editingId = null

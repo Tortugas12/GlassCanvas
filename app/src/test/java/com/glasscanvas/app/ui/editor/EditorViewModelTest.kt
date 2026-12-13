@@ -342,4 +342,26 @@ class EditorViewModelTest {
         assertEquals(pack.theme, vm.state.value.preset.theme)
         assertEquals(pack.background, vm.state.value.preset.background)
     }
+
+    @Test
+    fun `physical fold and unfold posture updates activeProfile`() = runTest {
+        val vm = createVm(this)
+        advanceUntilIdle()
+
+        vm.updateDisplayProfile(
+            com.glasscanvas.app.domain.model.DeviceDisplayProfile(
+                activeProfile = ScreenProfile.EXPANDED,
+                isFoldable = true
+            )
+        )
+        assertEquals(ScreenProfile.EXPANDED, vm.state.value.activeProfile)
+
+        vm.updateDisplayProfile(
+            com.glasscanvas.app.domain.model.DeviceDisplayProfile(
+                activeProfile = ScreenProfile.COMPACT,
+                isFoldable = true
+            )
+        )
+        assertEquals(ScreenProfile.COMPACT, vm.state.value.activeProfile)
+    }
 }

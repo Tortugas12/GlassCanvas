@@ -66,7 +66,7 @@ internal fun ModuleContentTab(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-        } else {
+        } else if (module.type in setOf(ModuleType.WEB_SHORTCUTS, ModuleType.QUICK_DOCK)) {
             OutlinedTextField(
                 value = module.config.title,
                 onValueChange = { title -> onMutate { it.copy(config = it.config.copy(title = title)) } },

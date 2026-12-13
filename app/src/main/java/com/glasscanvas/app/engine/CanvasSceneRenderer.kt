@@ -15,6 +15,7 @@ import android.graphics.Shader
 import androidx.core.net.toUri
 import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.PresetConfig
@@ -61,6 +62,7 @@ class CanvasSceneRenderer(
     private var cachedProgram: ShaderProgram? = null
     private var cachedShader: RuntimeShader? = null
     private var cachedImageUri: String? = null
+    private var cachedImageFailedUri: String? = null
     private var cachedImageBucket: Int = -1
     private var cachedImageBitmap: Bitmap? = null
     private val activeModuleIds = HashSet<String>()
@@ -106,10 +108,11 @@ class CanvasSceneRenderer(
         }
 
         val modules = WallpaperHitTester.filterVisibleModules(
-            modules = params.preset.modulesFor(params.profile),
+            modules = ProfileFallbackProjector.resolveModules(params.preset, params.profile),
             isLockScreen = params.isLockScreen
         )
         activeModuleIds.clear()
+        val skipBlur = bg.type == BackgroundType.OLED_PURE_BLACK || bg.type == BackgroundType.SOLID_COLOR
         for (module in modules) {
             activeModuleIds.add(module.id)
             val rect = module.bounds.toCanvasRect(w.toFloat(), h.toFloat())
@@ -123,7 +126,8 @@ class CanvasSceneRenderer(
                 theme = params.preset.theme,
                 override = module.styleOverride,
                 backdropNode = activeBackdropNode,
-                moduleId = module.id
+                moduleId = module.id,
+                skipBlur = skipBlur
             )
             contentRenderer.drawContent(
                 canvas = canvas,
@@ -270,6 +274,7 @@ class CanvasSceneRenderer(
     private fun resolveImageBitmap(uriString: String?, targetW: Int, targetH: Int): Bitmap? {
         val ctx = context ?: return null
         if (uriString.isNullOrBlank()) return null
+        if (uriString == cachedImageFailedUri) return null
         val targetBucket = ((max(targetW, targetH).coerceAtLeast(1) + 127) / 128) * 128
         if (cachedImageUri == uriString &&
             cachedImageBucket == targetBucket &&
@@ -279,7 +284,7 @@ class CanvasSceneRenderer(
         }
         cachedImageUri = uriString
         cachedImageBucket = targetBucket
-        cachedImageBitmap = runCatching {
+        val decoded = runCatching {
             val uri = uriString.toUri()
             val boundsOpts = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
@@ -304,7 +309,9 @@ class CanvasSceneRenderer(
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             }
         }.getOrNull()
-        return cachedImageBitmap
+        cachedImageBitmap = decoded
+        cachedImageFailedUri = if (decoded == null) uriString else null
+        return decoded
     }
 
     private fun drawCenterCropBitmap(canvas: Canvas, bitmap: Bitmap, width: Float, height: Float) {

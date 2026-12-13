@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,9 @@ fun ThemePopup(
                 items(BuiltInThemes.all, key = { it.id }) { pack ->
                     val accent = Color(pack.theme.accentArgb.toInt())
                     val bgPreview = Color(pack.background.primaryColorArgb.toInt())
+                    val isLightSwatch = bgPreview.luminance() > 0.55f
+                    val swatchTitleColor = if (isLightSwatch) Color(0xFF0F172A) else Color.White
+                    val swatchSubtitleColor = if (isLightSwatch) Color(0xFF0F172A).copy(alpha = 0.78f) else accent
                     Column(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
@@ -66,7 +70,7 @@ fun ThemePopup(
                     ) {
                         Text(
                             text = pack.name,
-                            color = Color.White,
+                            color = swatchTitleColor,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -74,7 +78,7 @@ fun ThemePopup(
                         )
                         Text(
                             text = pack.tagline,
-                            color = accent,
+                            color = swatchSubtitleColor,
                             fontSize = 10.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -95,6 +99,12 @@ fun ThemePopup(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 CardStyle.entries.forEach { style ->
                     val selected = theme.cardStyle == style
+                    val label = when (style) {
+                        CardStyle.FROSTED_GLASS -> "Frosted"
+                        CardStyle.ONE_UI_GLASS -> "One UI"
+                        CardStyle.SOLID_CARD -> "Solid"
+                        CardStyle.FRAMELESS -> "Frameless"
+                    }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -104,7 +114,7 @@ fun ThemePopup(
                             .clickable { onUpdateTheme { it.copy(cardStyle = style) } }
                             .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = style.name.substringBefore('_'), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text(text = label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

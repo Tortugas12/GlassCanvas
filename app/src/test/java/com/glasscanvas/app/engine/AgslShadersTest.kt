@@ -29,7 +29,7 @@ class AgslShadersTest {
     fun `programFor maps animated shaders and returns null for static backgrounds`() {
         assertEquals(ShaderProgram.AURORA_MESH, AgslShaders.programFor(BackgroundType.AURORA_SHADER))
         assertEquals(ShaderProgram.LIQUID_GLASS_FLOW, AgslShaders.programFor(BackgroundType.LIQUID_GLASS))
-        assertEquals(ShaderProgram.STARFIELD_DRIFT, AgslShaders.programFor(BackgroundType.MESH_GRADIENT))
+        assertEquals(ShaderProgram.ORGANIC_MESH, AgslShaders.programFor(BackgroundType.MESH_GRADIENT))
         assertEquals(ShaderProgram.WEATHER_LIVE, AgslShaders.programFor(BackgroundType.WEATHER_LIVE))
         assertEquals(ShaderProgram.PRISM_CAUSTICS, AgslShaders.programFor(BackgroundType.PRISM_CAUSTICS))
         assertEquals(ShaderProgram.CYBER_TOPO, AgslShaders.programFor(BackgroundType.CYBER_TOPO))

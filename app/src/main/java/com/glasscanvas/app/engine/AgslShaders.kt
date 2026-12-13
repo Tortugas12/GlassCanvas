@@ -9,7 +9,7 @@ import com.glasscanvas.app.domain.model.BackgroundType
 enum class ShaderProgram {
     AURORA_MESH,
     LIQUID_GLASS_FLOW,
-    STARFIELD_DRIFT,
+    ORGANIC_MESH,
     WEATHER_LIVE,
     PRISM_CAUSTICS,
     CYBER_TOPO,
@@ -69,7 +69,7 @@ object AgslShaders {
         }
     """
 
-    private const val STARFIELD_DRIFT_SRC = """
+    private const val ORGANIC_MESH_SRC = """
         uniform float2 iResolution;
         uniform float iTime;
         uniform float2 iParallax;
@@ -77,28 +77,30 @@ object AgslShaders {
         layout(color) uniform half4 uSecondary;
         layout(color) uniform half4 uAccent;
 
-        float hash21(float2 p) {
-            p = fract(p * float2(123.34, 456.21));
-            p += dot(p, p + 45.32);
-            return fract(p.x * p.y);
-        }
-
         half4 main(float2 fragCoord) {
             float2 uv = fragCoord / max(iResolution, float2(1.0));
-            float2 p = uv + iParallax * 0.06;
-            float t = iTime * 0.18;
+            float2 p = uv + iParallax * 0.08;
+            float t = iTime * 0.24;
 
-            float nebula = sin(p.x * 2.6 + t) * cos(p.y * 2.2 - t * 0.6) * 0.5 + 0.5;
-            half3 col = mix(uPrimary.rgb, uSecondary.rgb, half(nebula * 0.65));
+            float2 c1 = float2(0.28 + 0.16 * sin(t * 0.9), 0.30 + 0.14 * cos(t * 0.7));
+            float2 c2 = float2(0.74 + 0.14 * cos(t * 0.8), 0.36 + 0.18 * sin(t * 1.1));
+            float2 c3 = float2(0.42 + 0.18 * sin(t * 0.6 + 1.4), 0.74 + 0.14 * cos(t * 0.85));
+            float2 c4 = float2(0.72 + 0.15 * cos(t * 0.65 + 2.1), 0.72 + 0.16 * sin(t * 0.75 + 0.8));
 
-            float2 grid = (uv + float2(iParallax.x * 0.12, -t * 0.06)) * float2(26.0, 44.0);
-            float2 cell = floor(grid);
-            float2 f = fract(grid) - 0.5;
-            float rnd = hash21(cell);
-            float twinkle = 0.55 + 0.45 * sin(iTime * (1.5 + rnd * 3.0) + rnd * 6.283);
-            float star = smoothstep(0.16, 0.01, length(f)) * step(0.86, rnd) * twinkle;
+            float w1 = exp(-3.4 * dot(p - c1, p - c1));
+            float w2 = exp(-3.2 * dot(p - c2, p - c2));
+            float w3 = exp(-3.6 * dot(p - c3, p - c3));
+            float w4 = exp(-3.8 * dot(p - c4, p - c4));
+            float wSum = max(w1 + w2 + w3 + w4 + 0.25, 0.001);
 
-            col += uAccent.rgb * half(star * 0.95);
+            half3 midTone = mix(uPrimary.rgb, uSecondary.rgb, half(0.5));
+            half3 col = (
+                uPrimary.rgb * half(w1 + 0.25) +
+                uSecondary.rgb * half(w2) +
+                uAccent.rgb * half(w3) +
+                midTone * half(w4)
+            ) / half(wSum);
+
             return half4(clamp(col, 0.0, 1.0), 1.0);
         }
     """
@@ -308,7 +310,7 @@ object AgslShaders {
     fun programFor(type: BackgroundType): ShaderProgram? = when (type) {
         BackgroundType.AURORA_SHADER -> ShaderProgram.AURORA_MESH
         BackgroundType.LIQUID_GLASS -> ShaderProgram.LIQUID_GLASS_FLOW
-        BackgroundType.MESH_GRADIENT -> ShaderProgram.STARFIELD_DRIFT
+        BackgroundType.MESH_GRADIENT -> ShaderProgram.ORGANIC_MESH
         BackgroundType.WEATHER_LIVE -> ShaderProgram.WEATHER_LIVE
         BackgroundType.PRISM_CAUSTICS -> ShaderProgram.PRISM_CAUSTICS
         BackgroundType.CYBER_TOPO -> ShaderProgram.CYBER_TOPO
@@ -321,7 +323,7 @@ object AgslShaders {
     fun sourceFor(program: ShaderProgram): String = when (program) {
         ShaderProgram.AURORA_MESH -> AURORA_MESH_SRC
         ShaderProgram.LIQUID_GLASS_FLOW -> LIQUID_GLASS_FLOW_SRC
-        ShaderProgram.STARFIELD_DRIFT -> STARFIELD_DRIFT_SRC
+        ShaderProgram.ORGANIC_MESH -> ORGANIC_MESH_SRC
         ShaderProgram.WEATHER_LIVE -> WEATHER_LIVE_SRC
         ShaderProgram.PRISM_CAUSTICS -> PRISM_CAUSTICS_SRC
         ShaderProgram.CYBER_TOPO -> CYBER_TOPO_SRC

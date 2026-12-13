@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -192,7 +194,9 @@ class MediaHubSheetActivity : ComponentActivity() {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                 ) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         items(mediaApps, key = { it.packageName }) { appInfo ->
@@ -336,28 +340,32 @@ class MediaHubSheetActivity : ComponentActivity() {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val transportColors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color.White,
+                            disabledContentColor = Color(0x55FFFFFF)
+                        )
                         OutlinedButton(
                             onClick = { app.mediaSessionController.skipToPrevious() },
                             enabled = state.canControl,
+                            colors = transportColors,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipPrevious,
                                 contentDescription = "Previous Track",
-                                tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                         OutlinedButton(
                             onClick = { app.mediaSessionController.seekBy(-15_000L) },
                             enabled = state.canControl,
+                            colors = transportColors,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
                                 text = "-15s",
-                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -380,12 +388,12 @@ class MediaHubSheetActivity : ComponentActivity() {
                         OutlinedButton(
                             onClick = { app.mediaSessionController.seekBy(15_000L) },
                             enabled = state.canControl,
+                            colors = transportColors,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
                                 text = "+15s",
-                                color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -394,13 +402,13 @@ class MediaHubSheetActivity : ComponentActivity() {
                         OutlinedButton(
                             onClick = { app.mediaSessionController.skipToNext() },
                             enabled = state.canControl,
+                            colors = transportColors,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = "Next Track",
-                                tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
                         }

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -239,12 +240,20 @@ class GlobalSearchEngine(
             val key = "${parentRel.lowercase()}/${name.lowercase()}"
             if (!seenKeys.add(key)) continue
 
+            val contentUri = runCatching {
+                FileProvider.getUriForFile(
+                    appContext,
+                    "${appContext.packageName}.fileprovider",
+                    file
+                )
+            }.getOrNull() ?: continue
+
             out += SearchFileResult(
                 displayName = name,
                 folderSubtitle = parentRel.ifBlank { "Internal Storage" },
                 extensionBadge = extensionBadgeFor(name),
                 mimeType = mimeTypeForName(name),
-                contentUri = Uri.fromFile(file),
+                contentUri = contentUri,
                 dedupKey = key
             )
             bfsCount++

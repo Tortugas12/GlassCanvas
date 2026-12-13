@@ -138,7 +138,7 @@ class SystemToggleStateTracker(
                 appContext,
                 systemReceiver,
                 filter,
-                ContextCompat.RECEIVER_EXPORTED
+                ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }
         runCatching {

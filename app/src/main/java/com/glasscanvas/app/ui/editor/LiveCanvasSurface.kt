@@ -16,6 +16,7 @@ import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.engine.CanvasSceneRenderer
 import com.glasscanvas.app.engine.RenderSceneParams
+import com.glasscanvas.app.engine.WallpaperTouchGuard
 
 class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallback {
     private val renderer = CanvasSceneRenderer(
@@ -45,12 +46,13 @@ class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallb
         this.telemetry = telemetry
         this.onGeometryChanged = onGeometry
         rebuildParams(width, height)
+        updateLoopState()
         invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startLoop()
+        updateLoopState()
     }
 
     override fun onDetachedFromWindow() {
@@ -87,8 +89,22 @@ class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallb
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!isLoopActive) return
-        invalidate()
-        Choreographer.getInstance().postFrameCallback(this)
+        val bgType = preset?.background?.type
+        if (bgType != null && WallpaperTouchGuard.shouldRunContinuousLoop(bgType, hasRipple = false)) {
+            invalidate()
+            Choreographer.getInstance().postFrameCallback(this)
+        } else {
+            stopLoop()
+        }
+    }
+
+    private fun updateLoopState() {
+        val bgType = preset?.background?.type
+        if (isAttachedToWindow && bgType != null && WallpaperTouchGuard.shouldRunContinuousLoop(bgType, hasRipple = false)) {
+            startLoop()
+        } else {
+            stopLoop()
+        }
     }
 
     private fun startLoop() {

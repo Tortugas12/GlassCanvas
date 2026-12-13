@@ -13,6 +13,7 @@ import android.view.ViewConfiguration
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.ProfileClassifier
+import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.ModuleInstance
@@ -328,7 +329,7 @@ class GlassWallpaperService : WallpaperService() {
             if (!isVisible) return
             val isLocked = keyguardManager?.isKeyguardLocked == true
             val visibleClocks = WallpaperHitTester.filterVisibleModules(
-                modules = currentPreset.modulesFor(currentProfile),
+                modules = ProfileFallbackProjector.resolveModules(currentPreset, currentProfile),
                 isLockScreen = isLocked
             ).filter { it.type == ModuleType.CLOCK }
             if (visibleClocks.isEmpty()) return
@@ -392,7 +393,7 @@ class GlassWallpaperService : WallpaperService() {
                 y = y,
                 canvasW = surfaceWidth.toFloat(),
                 canvasH = surfaceHeight.toFloat(),
-                modules = currentPreset.modulesFor(currentProfile),
+                modules = ProfileFallbackProjector.resolveModules(currentPreset, currentProfile),
                 isLockScreen = isLocked,
                 density = density
             ) ?: return

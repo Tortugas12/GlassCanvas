@@ -78,8 +78,8 @@ class ModuleContentRenderer(
                 ModuleType.CLOCK -> drawClock(this, module, rect, density, scale, primary, secondary, textAlign, nowEpochMs)
                 ModuleType.CALENDAR_DATE -> drawCalendar(this, rect, density, scale, primary, accent, textAlign, nowEpochMs)
                 ModuleType.WEATHER -> drawWeather(this, module, rect, density, scale, primary, secondary, accent, textAlign, telemetry)
-                ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, scale, primary, secondary, accent, telemetry)
-                ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, theme.useDarkGlass, scale, primary, secondary, accent, telemetry)
+                ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, theme.useDarkGlass, scale, primary, secondary, accent, telemetry)
                 ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, module, rect, density, theme, scale, primary, secondary, accent, telemetry)
                 ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent, telemetry)
@@ -284,6 +284,7 @@ class ModuleContentRenderer(
         module: ModuleInstance,
         rect: CanvasRect,
         density: Float,
+        useDarkGlass: Boolean,
         scale: Float,
         primary: Int,
         secondary: Int,
@@ -316,9 +317,15 @@ class ModuleContentRenderer(
             val ringCy = rect.y + pad + contentH * 0.42f
             ringPaint.strokeWidth = (ringRadius * 0.22f).coerceIn(3f * density, 5.5f * density)
 
+            val trackColor = if (useDarkGlass) {
+                Color.argb(56, 255, 255, 255)
+            } else {
+                Color.argb(46, 15, 23, 42)
+            }
+
             metrics.forEachIndexed { idx, (label, fraction) ->
                 val cx = rect.x + pad + slotW * (idx + 0.5f)
-                ringPaint.color = Color.argb(54, 255, 255, 255)
+                ringPaint.color = trackColor
                 canvas.drawCircle(cx, ringCy, ringRadius, ringPaint)
 
                 ringPaint.color = accent
@@ -346,7 +353,11 @@ class ModuleContentRenderer(
                 val barTop = y + 15f * density
                 val barH = 5f * density
                 val barW = (rect.width - pad * 2f).coerceAtLeast(10f)
-                fillPaint.color = Color.argb(60, 255, 255, 255)
+                fillPaint.color = if (useDarkGlass) {
+                    Color.argb(56, 255, 255, 255)
+                } else {
+                    Color.argb(46, 15, 23, 42)
+                }
                 tempRect.set(rect.x + pad, barTop, rect.x + pad + barW, barTop + barH)
                 canvas.drawRoundRect(tempRect, barH / 2f, barH / 2f, fillPaint)
 
@@ -374,6 +385,7 @@ class ModuleContentRenderer(
         module: ModuleInstance,
         rect: CanvasRect,
         density: Float,
+        useDarkGlass: Boolean,
         scale: Float,
         primary: Int,
         secondary: Int,
@@ -387,7 +399,11 @@ class ModuleContentRenderer(
         val cx = rect.x + radius + 16f * density
         val cy = rect.centerY
         ringPaint.strokeWidth = 5f * density
-        ringPaint.color = Color.argb(56, 255, 255, 255)
+        ringPaint.color = if (useDarkGlass) {
+            Color.argb(56, 255, 255, 255)
+        } else {
+            Color.argb(46, 15, 23, 42)
+        }
         canvas.drawCircle(cx, cy, radius, ringPaint)
 
         ringPaint.color = accent
@@ -451,6 +467,7 @@ class ModuleContentRenderer(
 
             canvas.withClip(iconClipPath) {
                 drawBitmap(bgArt, tempSrcRect, tempRect, null)
+                fillPaint.color = Color.BLACK
                 fillPaint.shader = LinearGradient(
                     rect.x,
                     rect.y,
@@ -476,18 +493,21 @@ class ModuleContentRenderer(
             textX = tempRect.right + 12f * density
         }
 
-        titlePaint.color = primary
+        val mediaPrimary = if (bgArt != null) Color.WHITE else primary
+        val mediaSecondary = if (bgArt != null) Color.argb(220, 241, 245, 249) else secondary
+
+        titlePaint.color = mediaPrimary
         titlePaint.textSize = 14f * density * scale
         val title = if (media.hasActiveSession) media.title.ifBlank { "Playing Media" } else "No Active Media"
         canvas.drawText(truncate(title, 22), textX, rect.y + rect.height * 0.32f, titlePaint)
 
-        bodyPaint.color = secondary
+        bodyPaint.color = mediaSecondary
         bodyPaint.textSize = 11.5f * density * scale
         val artist = if (media.hasActiveSession) media.artist.ifBlank { media.packageName } else "Tap controls when playing"
         canvas.drawText(truncate(artist, 26), textX, rect.y + rect.height * 0.48f, bodyPaint)
 
         val controls = WallpaperHitTester.mediaControlRects(rect)
-        labelPaint.color = primary
+        labelPaint.color = mediaPrimary
         labelPaint.textSize = 14f * density * scale
         controls.forEach { (action, box) ->
             fillPaint.color = if (action == MediaControlAction.PLAY_PAUSE) {

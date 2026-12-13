@@ -249,6 +249,13 @@ class QuickDockResolver(context: Context) {
                         addCategory(Intent.CATEGORY_BROWSABLE)
                         component = null
                         selector = null
+                        clipData = null
+                        removeFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                        )
                     }
                 } else {
                     Intent(Intent.ACTION_VIEW, normalized.toUri())

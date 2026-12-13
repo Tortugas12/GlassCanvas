@@ -1,5 +1,7 @@
 package com.glasscanvas.app.ui.editor
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.glasscanvas.app.data.preset.PresetDecodeResult
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
@@ -7,6 +9,7 @@ import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.layout.ResizeHandle
 import com.glasscanvas.app.domain.layout.SnapEngine
 import com.glasscanvas.app.domain.model.BackgroundConfig
+import com.glasscanvas.app.domain.model.DeviceDisplayProfile
 import com.glasscanvas.app.domain.model.ModuleBounds
 import com.glasscanvas.app.domain.model.ModuleConfig
 import com.glasscanvas.app.domain.model.ModuleInstance
@@ -24,9 +27,12 @@ import kotlinx.coroutines.launch
 
 class EditorViewModel(
     private val presetRepository: PresetRepository,
-    private val scope: CoroutineScope,
+    private val scope: CoroutineScope? = null,
     private val idGenerator: () -> String = { "mod-${UUID.randomUUID().toString().take(8)}" }
-) {
+) : ViewModel() {
+    private val activeScope: CoroutineScope
+        get() = scope ?: viewModelScope
+
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
@@ -34,17 +40,21 @@ class EditorViewModel(
     private val redoStack = ArrayDeque<PresetConfig>()
     private var preGesturePreset: PresetConfig? = null
     private var rawGestureRect: CanvasRect? = null
+    private var sourcesObserved = false
+    private var lastPhysicalProfile: ScreenProfile? = null
 
     fun observeSources(telemetryFlow: StateFlow<TelemetrySnapshot>? = null) {
-        scope.launch {
+        if (sourcesObserved) return
+        sourcesObserved = true
+        activeScope.launch {
             presetRepository.ensureSeeded()
         }
-        scope.launch {
+        activeScope.launch {
             presetRepository.presetsFlow.collect { list ->
                 _state.update { it.copy(presets = list) }
             }
         }
-        scope.launch {
+        activeScope.launch {
             presetRepository.activePresetFlow.collect { active ->
                 if (active != null && active.id != _state.value.preset.id) {
                     undoStack.clear()
@@ -63,15 +73,28 @@ class EditorViewModel(
             }
         }
         if (telemetryFlow != null) {
-            scope.launch {
+            activeScope.launch {
                 telemetryFlow.collect { snap ->
-                    _state.update {
-                        it.copy(
-                            telemetry = snap,
-                            displayProfile = snap.displayProfile
-                        )
-                    }
+                    updateDisplayProfile(snap.displayProfile)
+                    _state.update { it.copy(telemetry = snap) }
                 }
+            }
+        }
+    }
+
+    fun updateDisplayProfile(displayProfile: DeviceDisplayProfile) {
+        val physicalChanged = lastPhysicalProfile != displayProfile.activeProfile
+        lastPhysicalProfile = displayProfile.activeProfile
+        _state.update { s ->
+            if (physicalChanged && s.activeProfile != displayProfile.activeProfile) {
+                s.copy(
+                    displayProfile = displayProfile,
+                    activeProfile = displayProfile.activeProfile,
+                    selectedModuleId = null,
+                    activeGuides = emptyList()
+                )
+            } else {
+                s.copy(displayProfile = displayProfile)
             }
         }
     }
@@ -416,14 +439,14 @@ class EditorViewModel(
     }
 
     fun switchPreset(presetId: String) {
-        scope.launch {
+        activeScope.launch {
             presetRepository.setActivePreset(presetId)
             _state.update { it.copy(activePopup = null) }
         }
     }
 
     fun duplicateCurrentPreset() {
-        scope.launch {
+        activeScope.launch {
             val copy = presetRepository.duplicatePreset(_state.value.preset.id)
             if (copy != null) {
                 presetRepository.setActivePreset(copy.id)
@@ -433,14 +456,14 @@ class EditorViewModel(
     }
 
     fun deletePreset(presetId: String) {
-        scope.launch {
+        activeScope.launch {
             presetRepository.deletePreset(presetId)
             setStatusBanner("Preset deleted")
         }
     }
 
     fun importPresetJson(rawJson: String) {
-        scope.launch {
+        activeScope.launch {
             when (val res = presetRepository.importJson(rawJson, activate = true)) {
                 is PresetDecodeResult.Success -> setStatusBanner("Imported ${res.preset.name}")
                 is PresetDecodeResult.Failure -> setStatusBanner(res.reason)
@@ -498,7 +521,7 @@ class EditorViewModel(
     }
 
     private fun persistAsync(preset: PresetConfig) {
-        scope.launch { presetRepository.savePreset(preset) }
+        activeScope.launch { presetRepository.savePreset(preset) }
     }
 
     private fun defaultBoundsFor(type: ModuleType, count: Int): ModuleBounds {

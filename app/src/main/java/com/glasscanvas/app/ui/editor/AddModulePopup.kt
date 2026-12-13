@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,8 @@ fun GlassPopupContainer(
 ) {
     Column(
         modifier = modifier
+            .imePadding()
+            .systemBarsPadding()
             .fillMaxWidth(0.92f)
             .heightIn(max = 620.dp)
             .background(Color(0xE00A0F18), RoundedCornerShape(22.dp))
@@ -69,7 +73,7 @@ fun AddModulePopup(
     val entries = listOf(
         ModuleType.CLOCK to "Clock & Date",
         ModuleType.WEATHER to "Weather (Open-Meteo)",
-        ModuleType.SYSTEM_STATS to "System Stats (CPU/RAM/Storage)",
+        ModuleType.SYSTEM_STATS to "System Stats (Battery/RAM/Storage)",
         ModuleType.BATTERY_CARD to "Battery Ring & Wattage",
         ModuleType.MEDIA_PLAYER to "Media Player Controls",
         ModuleType.NOTIFICATIONS to "Notifications Feed",
