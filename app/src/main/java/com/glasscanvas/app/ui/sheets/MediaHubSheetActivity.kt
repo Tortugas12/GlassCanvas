@@ -1,6 +1,7 @@
 package com.glasscanvas.app.ui.sheets
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,12 +20,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +58,7 @@ import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class MediaHubSheetState(
@@ -102,7 +115,14 @@ object MediaHubSheetMapper {
 
     fun formatDuration(ms: Long): String {
         val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
-        return String.format(Locale.US, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%d:%02d", minutes, seconds)
+        }
     }
 }
 
@@ -138,6 +158,20 @@ class MediaHubSheetActivity : ComponentActivity() {
             val state = MediaHubSheetMapper.map(media)
 
             var showManageDialog by remember { mutableStateOf(false) }
+            var tickerPositionMs by remember(media.positionMs, media.durationMs, media.isPlaying, media.lastPositionUpdateElapsedMs) {
+                mutableLongStateOf(media.interpolatedPositionMs(SystemClock.elapsedRealtime()))
+            }
+            var isScrubbing by remember { mutableStateOf(false) }
+            var scrubPositionMs by remember { mutableLongStateOf(0L) }
+
+            LaunchedEffect(media.isPlaying, media.positionMs, media.durationMs, media.lastPositionUpdateElapsedMs) {
+                tickerPositionMs = media.interpolatedPositionMs(SystemClock.elapsedRealtime())
+                while (media.isPlaying && media.durationMs > 0L) {
+                    delay(500L)
+                    tickerPositionMs = media.interpolatedPositionMs(SystemClock.elapsedRealtime())
+                }
+            }
+
             val mediaApps = remember(prefs.pinnedMediaPackages, prefs.hiddenMediaPackages, media.packageName) {
                 val activePkgs = app.mediaSessionController.activeSessionPackages() +
                     setOfNotNull(media.packageName.takeIf { it.isNotBlank() })
@@ -247,23 +281,129 @@ class MediaHubSheetActivity : ComponentActivity() {
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (media.durationMs > 0L) {
+                        val shownPositionMs = if (isScrubbing) scrubPositionMs else tickerPositionMs
+                        val durationFloat = media.durationMs.toFloat().coerceAtLeast(1f)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Slider(
+                                value = shownPositionMs.toFloat().coerceIn(0f, durationFloat),
+                                onValueChange = { value ->
+                                    isScrubbing = true
+                                    scrubPositionMs = value.toLong().coerceIn(0L, media.durationMs)
+                                },
+                                onValueChangeFinished = {
+                                    val targetMs = scrubPositionMs
+                                    isScrubbing = false
+                                    tickerPositionMs = targetMs
+                                    app.mediaSessionController.seekTo(targetMs)
+                                },
+                                valueRange = 0f..durationFloat,
+                                enabled = state.canControl,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = accentColor,
+                                    activeTrackColor = accentColor,
+                                    inactiveTrackColor = Color(0x38FFFFFF)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp)
+                            ) {
+                                Text(
+                                    text = MediaHubSheetMapper.formatDuration(shownPositionMs),
+                                    color = Color(0xCCFFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = MediaHubSheetMapper.formatDuration(media.durationMs),
+                                    color = Color(0x99FFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         OutlinedButton(
                             onClick = { app.mediaSessionController.skipToPrevious() },
                             enabled = state.canControl,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
-                        ) { Text("Prev", color = Color.White) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipPrevious,
+                                contentDescription = "Previous Track",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { app.mediaSessionController.seekBy(-15_000L) },
+                            enabled = state.canControl,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "-15s",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
                         Button(
                             onClick = { app.mediaSessionController.playPause() },
                             enabled = state.canPlayPause || media.packageName.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                            modifier = Modifier.weight(1.2f)
-                        ) { Text(state.playPauseLabel, color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold) }
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1.35f)
+                        ) {
+                            Icon(
+                                imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = state.playPauseLabel,
+                                tint = Color(0xFF0A0F1A),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { app.mediaSessionController.seekBy(15_000L) },
+                            enabled = state.canControl,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "+15s",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
                         OutlinedButton(
                             onClick = { app.mediaSessionController.skipToNext() },
                             enabled = state.canControl,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1f)
-                        ) { Text("Next", color = Color.White) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Next Track",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
 
                     if (state.canOpenPlayer) {

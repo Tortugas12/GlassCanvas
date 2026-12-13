@@ -1,6 +1,8 @@
 package com.glasscanvas.app.ui.sheets
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -18,7 +20,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.glasscanvas.app.domain.model.ThemeConfig
 import kotlinx.coroutines.launch
 
@@ -64,6 +73,12 @@ fun Activity.finishWithoutWindowTransition() {
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun TranslucentSheetScaffold(
     title: String,
@@ -75,6 +90,15 @@ fun TranslucentSheetScaffold(
     onHeaderAction: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val view = LocalView.current
+    val context = LocalContext.current
+    SideEffect {
+        val window = (view.context.findActivity() ?: context.findActivity())?.window
+        if (window != null) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+        }
+    }
+
     val sheetAlpha = SheetChromeSpec.resolvedSheetAlpha(theme.cardAlpha)
     val baseColor = Color(theme.cardTintArgb.toInt()).copy(alpha = 1f)
     val surfaceColor = Color(
@@ -139,7 +163,10 @@ fun TranslucentSheetScaffold(
                     indication = null,
                     onClick = triggerDismiss
                 )
-                .padding(horizontal = 16.dp, vertical = 28.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             val screenW = constraints.maxWidth.toFloat()
             val screenH = constraints.maxHeight.toFloat()

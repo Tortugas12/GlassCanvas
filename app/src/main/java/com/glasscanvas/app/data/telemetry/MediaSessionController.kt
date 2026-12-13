@@ -28,8 +28,26 @@ data class MediaPlaybackSnapshot(
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val albumArt: Bitmap? = null
-)
+    val albumArt: Bitmap? = null,
+    val playbackSpeed: Float = 1f,
+    val lastPositionUpdateElapsedMs: Long = 0L
+) {
+    fun interpolatedPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
+        val base = positionMs.coerceAtLeast(0L)
+        val interpolated = if (isPlaying && lastPositionUpdateElapsedMs > 0L) {
+            val elapsed = (nowElapsedMs - lastPositionUpdateElapsedMs).coerceAtLeast(0L)
+            val speed = if (playbackSpeed.isFinite()) playbackSpeed.coerceAtLeast(0f) else 1f
+            base + (elapsed * speed).toLong()
+        } else {
+            base
+        }
+        return if (durationMs > 0L) {
+            interpolated.coerceIn(0L, durationMs)
+        } else {
+            interpolated.coerceAtLeast(0L)
+        }
+    }
+}
 
 internal interface MediaControllerHandle {
     val tokenId: Any
@@ -41,6 +59,7 @@ internal interface MediaControllerHandle {
     fun pause()
     fun skipToPrevious()
     fun skipToNext()
+    fun seekTo(positionMs: Long)
     fun registerCallback(onChanged: () -> Unit, onDestroyed: () -> Unit)
     fun unregisterCallback()
 }
@@ -71,6 +90,10 @@ private class AndroidMediaControllerHandle(
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
 
+        val rawSpeed = state?.playbackSpeed ?: 1f
+        val safeSpeed = if (rawSpeed.isFinite() && rawSpeed > 0f) rawSpeed else 1f
+        val lastUpdateElapsedMs = state?.lastPositionUpdateTime?.coerceAtLeast(0L) ?: 0L
+
         return MediaPlaybackSnapshot(
             hasActiveSession = true,
             packageName = packageName,
@@ -80,7 +103,9 @@ private class AndroidMediaControllerHandle(
             isPlaying = state?.state == PlaybackState.STATE_PLAYING,
             positionMs = state?.position?.coerceAtLeast(0L) ?: 0L,
             durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L,
-            albumArt = rawArt?.let { MediaSessionController.downscaleBitmap(it, MediaSessionController.MAX_ALBUM_ART_PX) }
+            albumArt = rawArt?.let { MediaSessionController.downscaleBitmap(it, MediaSessionController.MAX_ALBUM_ART_PX) },
+            playbackSpeed = safeSpeed,
+            lastPositionUpdateElapsedMs = lastUpdateElapsedMs
         )
     }
 
@@ -98,6 +123,10 @@ private class AndroidMediaControllerHandle(
 
     override fun skipToNext() {
         runCatching { controller.transportControls.skipToNext() }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        runCatching { controller.transportControls.seekTo(positionMs.coerceAtLeast(0L)) }
     }
 
     override fun registerCallback(onChanged: () -> Unit, onDestroyed: () -> Unit) {
@@ -166,7 +195,8 @@ class MediaSessionController internal constructor(
     private val backend: MediaSessionBackend,
     private val mediaBackgroundWaker: MediaWaker,
     private val scope: CoroutineScope,
-    private val clockMs: () -> Long
+    private val clockMs: () -> Long,
+    private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
     constructor(
         context: Context,
@@ -292,6 +322,30 @@ class MediaSessionController internal constructor(
 
     fun skipToNext() {
         activeController?.skipToNext()
+    }
+
+    fun seekTo(positionMs: Long) {
+        val controller = activeController ?: return
+        val current = _mediaFlow.value
+        val clamped = if (current.durationMs > 0L) {
+            positionMs.coerceIn(0L, current.durationMs)
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
+        controller.seekTo(clamped)
+        publishFromController(controller)
+    }
+
+    fun seekBy(deltaMs: Long, nowElapsedMs: Long = elapsedRealtimeMs()) {
+        val current = _mediaFlow.value
+        val maxDuration = current.durationMs.coerceAtLeast(0L)
+        val basePos = current.interpolatedPositionMs(nowElapsedMs)
+        val target = if (maxDuration > 0L) {
+            (basePos + deltaMs).coerceIn(0L, maxDuration)
+        } else {
+            (basePos + deltaMs).coerceAtLeast(0L)
+        }
+        seekTo(target)
     }
 
     internal fun onSessionsChangedForTest(controllers: List<MediaControllerHandle>) {

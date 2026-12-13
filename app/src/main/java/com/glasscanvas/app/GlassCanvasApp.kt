@@ -6,6 +6,7 @@ import com.glasscanvas.app.data.prefs.BatteryHistoryStore
 import com.glasscanvas.app.data.prefs.DeviceDisplayPreferences
 import com.glasscanvas.app.data.prefs.PinnedNotesStore
 import com.glasscanvas.app.data.preset.PresetRepository
+import com.glasscanvas.app.data.telemetry.CalendarRepository
 import com.glasscanvas.app.data.telemetry.DeviceDisplayInspector
 import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.DockUtilityExecutor
@@ -70,6 +71,10 @@ class GlassCanvasApp : Application() {
 
     val weatherRepository: WeatherRepository by lazy {
         WeatherRepository()
+    }
+
+    val calendarRepository: CalendarRepository by lazy {
+        CalendarRepository(this)
     }
 
     val locationResolver: LocationResolver by lazy {

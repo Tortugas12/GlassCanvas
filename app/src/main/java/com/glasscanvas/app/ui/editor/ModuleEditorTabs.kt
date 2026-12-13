@@ -117,6 +117,9 @@ internal fun ModuleContentTab(
                 )
             }
             ModuleType.MEDIA_PLAYER -> {
+                ModuleToggleRow("Album Art Background", module.config.useAlbumArtBackground) { checked ->
+                    onMutate { it.copy(config = it.config.copy(useAlbumArtBackground = checked)) }
+                }
                 Text("Media Sources", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 MediaSourcesEditorSection(
                     visibleApps = mediaApps,

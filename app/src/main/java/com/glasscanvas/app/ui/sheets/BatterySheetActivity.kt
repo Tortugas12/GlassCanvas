@@ -198,10 +198,28 @@ class BatterySheetActivity : ComponentActivity() {
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
+                            val delta = if (samples.size >= 2) {
+                                samples.last().percent - samples.first().percent
+                            } else {
+                                null
+                            }
+                            val deltaText = when {
+                                delta == null -> "--"
+                                delta > 0 -> "+$delta%"
+                                delta < 0 -> "$delta%"
+                                else -> "0%"
+                            }
+                            val deltaColor = when {
+                                delta == null -> Color(0x99FFFFFF)
+                                delta > 0 -> Color(0xFF4ADE80)
+                                delta < 0 -> Color(0xFFFBBF24)
+                                else -> Color(0x99FFFFFF)
+                            }
                             Text(
-                                text = "${samples.size} pts",
-                                color = Color(0x99FFFFFF),
-                                fontSize = 11.sp
+                                text = deltaText,
+                                color = deltaColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         if (samples.size < 2) {

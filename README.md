@@ -2,7 +2,7 @@
 
 **GlassCanvas** is a high-craft Android 13–17 interactive live wallpaper studio built with Jetpack Compose, AGSL `RuntimeShader`, hardware-accelerated `RenderEffect` blur, Room 3, and DataStore.
 
-Design freeform frosted-glass home screens with live telemetry, One UI–style active quick toggles, 3rd-party Android Quick Settings tile imports, custom docks & nested folders, global search, and zero-drain OLED backgrounds—all rendered directly on the live wallpaper canvas without home-screen widget grid limitations.
+Design freeform frosted-glass home screens with live telemetry, One UI–style active quick toggles, 3rd-party Android Quick Settings tile imports, custom docks & nested folders, personal calendar agenda, global search, and zero-drain OLED backgrounds—all rendered directly on the live wallpaper canvas without home-screen widget grid limitations.
 
 ---
 
@@ -15,32 +15,22 @@ Design freeform frosted-glass home screens with live telemetry, One UI–style a
 - **Flexible Quick Dock & Nested Folders:**
   - Mix Apps, Web/Intent Shortcuts, System Toggles, 3rd-party QS Tiles, **Nested Folders** (2×2 mini-icon preview), and **Popup Launchers** (Media Hub, Weather, Notifications, System Stats, Battery Manager, Month Calendar, Pinned Notes, Global Search).
   - Explicit **Columns** (`Auto`, `1–8`) and **Rows** (`Auto`, `1–6`) controls with tappable-floor auto-reduction, a tappable **`+N` overflow pill**, adjustable icon size, and a **Show Labels** toggle.
-- **Global Search Card & Tap-Zoom Popup:**
-  - Frosted-glass search bar card (plus a Quick Dock / Folder popup launcher) opening a centered tap-zoom popup with auto-focused keyboard.
-  - Searches **Apps** (fuzzy), **Files** (`MediaStore` + optional "All Files Access" toggle for custom folders/APKs/zips), and **Chrome** (web search, direct URL open, recent queries), plus an **instant math calculator** row with 1-tap copy.
-- **Weather, System Monitor & Dedicated Battery Manager:**
-  - Open-Meteo weather with searchable City Picker, optional coarse GPS, and switchable **Vector / Classic Emoji / Hidden** weather icons pinned directly beside the temperature text (zero overlap at any alignment or font size).
-  - System Monitor with **Bars** or **Rings** display modes and an independent **Show Battery** toggle.
-  - Dedicated **Battery Manager** popup featuring a live ring, wattage/voltage/temperature/health readout, **24-hour battery level graph**, and a **Power Saving** toggle.
-- **Per-Card Popup Control & Magnetic Studio Editor:**
-  - Per-card **Tap to Open Popup** toggle so you can keep static info cards on your wallpaper while triggering popups exclusively from your dock.
-  - Smooth magnetic & grid snap with unsnapped `rawGestureRect` breakout, 3-tab Card Design Menu (`Content | Theme | Text`), Accent Rim Glow, custom Hue/Color picker, 8 premade Theme Studio packs, **OLED Pure Black** (zero animation loop drain), and live AGSL shaders (**Weather-Reactive Live, Prism Caustics, Cyber Topography, Bioluminescent Silk**).
-
----
-
-## Tech Stack & Requirements
-
-- **Android:** 13–17 (`minSdk = 33`, `compileSdk = 37.1`, `targetSdk = 37`)
-- **UI & Graphics:** Jetpack Compose, Material 3, Android `Canvas` + `RenderNode` blur cache, AGSL `RuntimeShader`
-- **Persistence:** Room 3 (`AndroidSQLiteDriver`), Jetpack DataStore Preferences, `kotlinx.serialization`
-- **Optional Privileged Bridge:** Shizuku API & Provider (`13.1.5`)
+- **Personal Calendar & Media Hub (RainDroid Parity):**
+  - **Month Calendar Popup:** Connects to your personal Android calendars (`READ_CALENDAR`), displays colored event dots on the month grid, lists selected-day events with calendar filter chips, and opens events in Android Calendar on tap.
+  - **Media Hub & Album Art Card:** Interactive seekable progress bar with live elapsed/total timestamps, `-15s` / `+15s` skip buttons alongside Prev / Play-Pause / Next, multi-source media switcher, and an optional **Album Art Background** mode on the wallpaper Media card.
+- **Global Search Card & Keyboard-Aware Popups:**
+  - Frosted-glass search bar card (plus dock launcher) opening a centered tap-zoom popup that searches **Apps**, **Files** (`MediaStore` + optional All Files Access), **Chrome** (web search, direct URL, recent queries), and an **instant math calculator**.
+  - **Universal IME-Aware Popups:** Every popup automatically lifts cleanly above the soft keyboard when typing and recenters when the keyboard closes.
+- **Weather, System Monitor, Battery Manager & Magnetic Studio Editor:**
+  - Open-Meteo weather with searchable City Picker, optional coarse GPS, and switchable **Vector / Classic Emoji / Hidden** weather icons pinned directly beside the temperature text.
+  - System Monitor with **Bars** or **Rings** display modes and an independent **Show Battery** toggle, plus a dedicated **Battery Manager** popup with a 24-hour usage graph and Power Saving toggle.
+  - Per-card **Tap to Open Popup** toggle, unsnapped `rawGestureRect` magnetic/grid breakout, 3-tab Card Design Menu, Accent Rim Glow, 8 Theme Studio packs, **OLED Pure Black**, and live AGSL shaders.
 
 ---
 
 ## Building Locally
 
 ```bash
-# Run unit tests, strict lint (warningsAsErrors = true), and debug APK build
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 

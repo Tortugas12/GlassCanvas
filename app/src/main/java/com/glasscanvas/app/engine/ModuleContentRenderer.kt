@@ -2,9 +2,12 @@ package com.glasscanvas.app.engine
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withSave
@@ -48,6 +51,7 @@ class ModuleContentRenderer(
         strokeCap = Paint.Cap.ROUND
     }
     private val tempRect = RectF()
+    private val tempSrcRect = Rect()
     private val iconClipPath = Path()
 
     fun drawContent(
@@ -76,7 +80,7 @@ class ModuleContentRenderer(
                 ModuleType.WEATHER -> drawWeather(this, module, rect, density, scale, primary, secondary, accent, textAlign, telemetry)
                 ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, scale, primary, secondary, accent, telemetry)
-                ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, module, rect, density, theme, scale, primary, secondary, accent, telemetry)
                 ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
                 ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent, telemetry)
                 ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent, textAlign)
@@ -409,8 +413,10 @@ class ModuleContentRenderer(
 
     private fun drawMediaPlayer(
         canvas: Canvas,
+        module: ModuleInstance,
         rect: CanvasRect,
         density: Float,
+        theme: ThemeConfig,
         scale: Float,
         primary: Int,
         secondary: Int,
@@ -421,17 +427,55 @@ class ModuleContentRenderer(
         titlePaint.textAlign = Paint.Align.LEFT
         bodyPaint.textAlign = Paint.Align.LEFT
         val pad = 12f * density
-        val artSize = (min(rect.height - pad * 2f, rect.width * 0.26f)).coerceAtLeast(24f * density)
-        tempRect.set(rect.x + pad, rect.y + (rect.height - artSize) / 2f, rect.x + pad + artSize, rect.y + (rect.height + artSize) / 2f)
         val art = media.albumArt
-        if (art != null && !art.isRecycled) {
-            canvas.drawBitmap(art, null, tempRect, null)
+        val bgArt = art?.takeIf { module.config.useAlbumArtBackground && !it.isRecycled }
+
+        val textX: Float
+        if (bgArt != null) {
+            val cornerPx = (module.styleOverride.customCornerRadiusDp ?: theme.cornerRadiusDp) * density
+            tempRect.set(rect.x, rect.y, rect.right, rect.bottom)
+            iconClipPath.reset()
+            iconClipPath.addRoundRect(tempRect, cornerPx, cornerPx, Path.Direction.CW)
+
+            val bitmapRatio = bgArt.width.toFloat() / bgArt.height.toFloat().coerceAtLeast(1f)
+            val viewRatio = rect.width / rect.height.coerceAtLeast(1f)
+            if (bitmapRatio > viewRatio) {
+                val srcW = (bgArt.height * viewRatio).roundToInt().coerceIn(1, bgArt.width)
+                val left = ((bgArt.width - srcW) / 2).coerceAtLeast(0)
+                tempSrcRect.set(left, 0, left + srcW, bgArt.height)
+            } else {
+                val srcH = (bgArt.width / viewRatio).roundToInt().coerceIn(1, bgArt.height)
+                val top = ((bgArt.height - srcH) / 2).coerceAtLeast(0)
+                tempSrcRect.set(0, top, bgArt.width, top + srcH)
+            }
+
+            canvas.withClip(iconClipPath) {
+                drawBitmap(bgArt, tempSrcRect, tempRect, null)
+                fillPaint.shader = LinearGradient(
+                    rect.x,
+                    rect.y,
+                    rect.x,
+                    rect.bottom,
+                    Color.argb(120, 8, 10, 16),
+                    Color.argb(195, 8, 10, 16),
+                    Shader.TileMode.CLAMP
+                )
+                drawRect(tempRect, fillPaint)
+                fillPaint.shader = null
+            }
+            textX = rect.x + pad
         } else {
-            fillPaint.color = Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent))
-            canvas.drawRoundRect(tempRect, 10f * density, 10f * density, fillPaint)
+            val artSize = (min(rect.height - pad * 2f, rect.width * 0.26f)).coerceAtLeast(24f * density)
+            tempRect.set(rect.x + pad, rect.y + (rect.height - artSize) / 2f, rect.x + pad + artSize, rect.y + (rect.height + artSize) / 2f)
+            if (art != null && !art.isRecycled) {
+                canvas.drawBitmap(art, null, tempRect, null)
+            } else {
+                fillPaint.color = Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent))
+                canvas.drawRoundRect(tempRect, 10f * density, 10f * density, fillPaint)
+            }
+            textX = tempRect.right + 12f * density
         }
 
-        val textX = tempRect.right + 12f * density
         titlePaint.color = primary
         titlePaint.textSize = 14f * density * scale
         val title = if (media.hasActiveSession) media.title.ifBlank { "Playing Media" } else "No Active Media"

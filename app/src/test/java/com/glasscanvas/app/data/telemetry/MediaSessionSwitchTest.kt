@@ -21,6 +21,7 @@ class MediaSessionSwitchTest {
     ) : MediaControllerHandle {
         var playCalls = 0
         var pauseCalls = 0
+        var lastSeekPositionMs: Long? = null
         private var onChanged: (() -> Unit)? = null
         private var onDestroyed: (() -> Unit)? = null
 
@@ -45,6 +46,9 @@ class MediaSessionSwitchTest {
 
         override fun skipToPrevious() = Unit
         override fun skipToNext() = Unit
+        override fun seekTo(positionMs: Long) {
+            lastSeekPositionMs = positionMs
+        }
 
         override fun registerCallback(onChanged: () -> Unit, onDestroyed: () -> Unit) {
             this.onChanged = onChanged

@@ -175,7 +175,8 @@ data class ModuleConfig(
     val statsDisplayStyle: StatsDisplayStyle = StatsDisplayStyle.BARS,
     val showBattery: Boolean = true,
     val popupEnabled: Boolean = true,
-    val searchPlaceholder: String = "Search apps, files, or Chrome..."
+    val searchPlaceholder: String = "Search apps, files, or Chrome...",
+    val useAlbumArtBackground: Boolean = false
 ) {
     fun resolvedWeatherIconStyle(): WeatherIconStyle =
         weatherIconStyle ?: if (showWeatherSymbol) WeatherIconStyle.VECTOR else WeatherIconStyle.NONE
