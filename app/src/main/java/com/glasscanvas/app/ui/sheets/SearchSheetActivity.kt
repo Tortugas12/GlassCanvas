@@ -104,6 +104,7 @@ class SearchSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        prepareTranslucentSheetWindow()
 
         val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
         val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
@@ -111,7 +112,7 @@ class SearchSheetActivity : ComponentActivity() {
         val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
-            val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
+            val activePreset by app.presetRepository.activePresetStateFlow.collectAsState()
             val recentQueries by app.globalSearchEngine.recentQueriesFlow.collectAsState(initial = emptyList())
             val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()

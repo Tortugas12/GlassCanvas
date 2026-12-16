@@ -6,15 +6,21 @@ import com.glasscanvas.app.data.prefs.DisplayPreferencesStore
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.template.BuiltInTemplates
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 class PresetRepository(
     private val presetDao: PresetDao,
     private val preferences: DisplayPreferencesStore,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
-    private val idGenerator: () -> String = { "preset-${UUID.randomUUID()}" }
+    private val idGenerator: () -> String = { "preset-${UUID.randomUUID()}" },
+    private val scope: CoroutineScope? = null
 ) {
     val presetsFlow: Flow<List<PresetConfig>> = presetDao.observeAll().map { entities ->
         entities.map { it.toDomain() }
@@ -25,6 +31,16 @@ class PresetRepository(
         preferences.activePresetIdFlow
     ) { presets, activeId ->
         presets.firstOrNull { it.id == activeId } ?: presets.firstOrNull()
+    }
+
+    val activePresetStateFlow: StateFlow<PresetConfig?> = if (scope != null) {
+        activePresetFlow.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = null
+        )
+    } else {
+        MutableStateFlow(null)
     }
 
     suspend fun ensureSeeded(): List<PresetConfig> {

@@ -64,12 +64,13 @@ class NotificationsSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        prepareTranslucentSheetWindow()
 
         val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
         val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
-            val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
+            val activePreset by app.presetRepository.activePresetStateFlow.collectAsState()
             val groups by NotificationStore.groupsFlow.collectAsState()
             val connected by NotificationStore.isConnectedFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()

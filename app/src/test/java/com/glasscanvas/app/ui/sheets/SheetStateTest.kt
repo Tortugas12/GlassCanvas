@@ -35,6 +35,14 @@ class SheetStateTest {
     }
 
     @Test
+    fun `sheet chrome spec uses snappy entrance and exit timings`() {
+        assertEquals(140, SheetChromeSpec.ENTER_DURATION_MS)
+        assertEquals(100, SheetChromeSpec.EXIT_FADE_DURATION_MS)
+        assertEquals(0.88f, SheetChromeSpec.ENTER_MIN_SCALE, 0.0001f)
+        assertEquals(0.65f, SheetChromeSpec.ENTER_INITIAL_ALPHA, 0.0001f)
+    }
+
+    @Test
     fun `notification group expand reducer toggles package membership`() {
         val initial = setOf("com.example.mail")
         val added = NotificationSheetReducer.toggleExpanded(initial, "com.example.chat")

@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.widget.Toast
 import com.glasscanvas.app.domain.model.UtilityAction
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import com.glasscanvas.app.ui.editor.EditorActivity
 import java.util.concurrent.Executors
@@ -268,7 +269,12 @@ class DockUtilityExecutor(
             putExtra(GlassWallpaperService.EXTRA_ORIGIN_X, originX)
             putExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, originY)
         }
-        return BalLaunchHelper.startActivitySafely(appContext, intent)
+        ForegroundOverlayTracker.markLaunchPending()
+        val launched = BalLaunchHelper.startActivitySafely(appContext, intent)
+        if (!launched) {
+            ForegroundOverlayTracker.clearLaunchPending()
+        }
+        return launched
     }
 
     private fun toggleFlashlight(): Boolean {

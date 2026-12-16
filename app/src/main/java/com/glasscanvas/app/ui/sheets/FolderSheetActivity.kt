@@ -157,12 +157,13 @@ class FolderSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        prepareTranslucentSheetWindow()
 
         launchParams = extractLaunchParams(intent)
 
         setContent {
             val params = launchParams
-            val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
+            val activePreset by app.presetRepository.activePresetStateFlow.collectAsState()
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()

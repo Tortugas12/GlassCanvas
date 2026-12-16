@@ -123,6 +123,7 @@ class SystemStatsSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        prepareTranslucentSheetWindow()
 
         val moduleId = intent.getStringExtra(GlassWallpaperService.EXTRA_MODULE_ID)
         val profileName = intent.getStringExtra(GlassWallpaperService.EXTRA_PROFILE)
@@ -130,7 +131,7 @@ class SystemStatsSheetActivity : ComponentActivity() {
         val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
-            val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
+            val activePreset by app.presetRepository.activePresetStateFlow.collectAsState()
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
             val accentColor = Color(theme.accentArgb.toInt())

@@ -4,11 +4,12 @@
 
 Design freeform frosted-glass home screens with live telemetry, One UI–style active quick toggles, 3rd-party Android Quick Settings tile imports, custom docks & nested folders, personal calendar agenda, global search, and zero-drain OLED backgrounds—all rendered directly on the live wallpaper canvas without home-screen widget grid limitations.
 
----
-
 ## Key Features
 
 - **Foldable-First Continuity (`COMPACT` ↔ `EXPANDED`):** Seamless cover-to-inner transitions across both the live wallpaper and `EditorActivity` (preserving Undo/Redo stacks across fold/unfold, auto-projecting single-profile presets via `ProfileFallbackProjector`, and prioritizing active-profile telemetry).
+- **Home-Screen Touch Guard & Zero-Lag Popups:**
+  - **2-Layer Non-Home Touch Guard:** Zero-permission `onZoomChanged` + post-zoom settle window and `onOffsetsChanged` swipe protection keep App Drawer, launcher folder, Recents, and notification shade taps from triggering wallpaper popups—plus an optional, privacy-first **Accessibility Home Screen Guard** (`canRetrieveWindowContent="false"`) toggle in the Editor for launchers that blur without reporting zoom.
+  - **Instant Popup Fast-Path:** Shared hot `StateFlow` preset caching, main-thread wallpaper frame pause during launch, cleared API 34+ open transitions, single-pass backdrop scrim, and crisp 140 ms sheet entrances eliminate popup launch lag.
 - **One UI–Style Active Monochrome Tiles & 3rd-Party QS Tile Import:**
   - Built-in circular monochrome vector toggles (**Wi-Fi, Bluetooth, Flashlight, VPN, Do Not Disturb, Location, Auto-Rotate, Power Saving, Airplane Mode, Volume, Camera, Settings**) with instant live active/inactive accent highlights via `BroadcastReceiver` (`RECEIVER_NOT_EXPORTED`) and `NetworkCallback`.
   - Import installed **Android Quick Settings tiles** (e.g., Tailscale, Windscribe, Teleport, Quick Share) with optional **Shizuku (`13.1.5`)** 1-tap toggling (with explicit R8/ProGuard keep rules) and graceful standard Android fallbacks.
@@ -21,8 +22,6 @@ Design freeform frosted-glass home screens with live telemetry, One UI–style a
   - Searches **Apps**, **Files** (`MediaStore` + `FileProvider`-backed All Files Access), **Chrome** (web search & direct URLs), and an **instant math calculator**, with `.imePadding()` lift & recenter across both overlay sheets and Editor popups.
 - **Zero-Drain OLED, Light/Dark Glass & Organic Shaders:**
   - True 0-fps idle on `OLED_PURE_BLACK` in both the wallpaper engine and `EditorActivity`, full light/dark contrast across **Solar Glass (Light)** and dark themes, true multi-point **Organic Mesh Gradient** + live AGSL shaders, and a dedicated **Battery Manager** popup with 24-hour signed `%` delta graph.
-
----
 
 ## Building Locally
 

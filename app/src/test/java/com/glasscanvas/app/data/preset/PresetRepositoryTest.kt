@@ -107,6 +107,28 @@ class PresetRepositoryTest {
         assertEquals("imported-unique", prefs.getActivePresetId())
     }
 
+    @Test
+    fun activePresetStateFlow_emitsCachedPresetSynchronouslyWhenScopeProvided() = runTest {
+        val dao = FakePresetDao()
+        val prefs = FakeDisplayPreferencesStore()
+        val repo = PresetRepository(
+            presetDao = dao,
+            preferences = prefs,
+            clockMs = { 5000L },
+            scope = backgroundScope
+        )
+
+        repo.ensureSeeded()
+        testScheduler.runCurrent()
+
+        assertEquals(BuiltInTemplates.ONE_UI_GLASS_ID, repo.activePresetStateFlow.value?.id)
+
+        assertTrue(repo.setActivePreset(BuiltInTemplates.AURORA_HUD_ID))
+        testScheduler.runCurrent()
+
+        assertEquals(BuiltInTemplates.AURORA_HUD_ID, repo.activePresetStateFlow.value?.id)
+    }
+
     private class FakePresetDao : PresetDao {
         private val items = MutableStateFlow<LinkedHashMap<String, PresetEntity>>(linkedMapOf())
 

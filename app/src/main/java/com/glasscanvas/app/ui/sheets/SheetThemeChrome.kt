@@ -55,15 +55,25 @@ import kotlinx.coroutines.launch
 
 object SheetChromeSpec {
     const val MIN_READABILITY_ALPHA = 0.90f
-    const val ENTER_DURATION_MS = 260
-    const val EXIT_FADE_DURATION_MS = 160
-    const val ENTER_MIN_SCALE = 0.25f
+    const val ENTER_DURATION_MS = 140
+    const val EXIT_FADE_DURATION_MS = 100
+    const val ENTER_MIN_SCALE = 0.88f
+    const val ENTER_INITIAL_ALPHA = 0.65f
 
     fun resolvedSheetAlpha(themeCardAlpha: Float): Float =
         themeCardAlpha.coerceIn(MIN_READABILITY_ALPHA, 0.97f)
 
     fun clampOrigin(fraction: Float): Float =
         if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0.5f
+}
+
+fun Activity.prepareTranslucentSheetWindow() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
+    } else {
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
 }
 
 fun Activity.finishWithoutWindowTransition() {
@@ -194,11 +204,15 @@ fun TranslucentSheetScaffold(
                         val p = enterProgress.value
                         val scale = SheetChromeSpec.ENTER_MIN_SCALE +
                             (1f - SheetChromeSpec.ENTER_MIN_SCALE) * p
-                        translationX = (clampedOriginX - 0.5f) * screenW * (1f - p)
-                        translationY = (clampedOriginY - 0.5f) * screenH * (1f - p)
+                        val cardAlpha = (
+                            SheetChromeSpec.ENTER_INITIAL_ALPHA +
+                                (1f - SheetChromeSpec.ENTER_INITIAL_ALPHA) * p
+                            ) * exitAlpha.value
+                        translationX = (clampedOriginX - 0.5f) * screenW * 0.25f * (1f - p)
+                        translationY = (clampedOriginY - 0.5f) * screenH * 0.25f * (1f - p)
                         scaleX = scale
                         scaleY = scale
-                        alpha = p * exitAlpha.value
+                        alpha = cardAlpha
                     }
                     .background(surfaceColor, RoundedCornerShape(cornerDp))
                     .border(1.dp, borderColor, RoundedCornerShape(cornerDp))

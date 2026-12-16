@@ -147,11 +147,12 @@ class MediaHubSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        prepareTranslucentSheetWindow()
         val originX = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_X, 0.5f)
         val originY = intent.getFloatExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, 0.5f)
 
         setContent {
-            val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
+            val activePreset by app.presetRepository.activePresetStateFlow.collectAsState()
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val prefs by app.displayPreferences.snapshotFlow.collectAsState(initial = EditorDisplayPrefsSnapshot())
             val theme = activePreset?.theme ?: ThemeConfig()

@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import com.glasscanvas.app.engine.GlassHomeGuardAccessibilityService
 import com.glasscanvas.app.engine.GlassWallpaperService
+import com.glasscanvas.app.engine.HomeScreenGuardTracker
 
 object ApplyWallpaperHelper {
 
@@ -33,6 +35,33 @@ object ApplyWallpaperHelper {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         true
     }.getOrDefault(false)
+
+    fun openAccessibilitySettings(context: Context): Boolean = runCatching {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        true
+    }.getOrDefault(false)
+
+    fun isHomeGuardAccessibilityEnabled(context: Context): Boolean {
+        if (HomeScreenGuardTracker.isServiceConnected()) return true
+        val enabled = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            )
+        }.getOrNull().orEmpty()
+        if (enabled.isBlank()) return false
+        val expected = ComponentName(context, GlassHomeGuardAccessibilityService::class.java)
+        val fullFlat = expected.flattenToString()
+        val shortFlat = expected.flattenToShortString()
+        val className = GlassHomeGuardAccessibilityService::class.java.name
+        return enabled.split(':').any { rawEntry ->
+            val entry = rawEntry.trim()
+            entry.equals(fullFlat, ignoreCase = true) ||
+                entry.equals(shortFlat, ignoreCase = true) ||
+                entry.endsWith("/$className", ignoreCase = true) ||
+                ComponentName.unflattenFromString(entry) == expected
+        }
+    }
 
     fun hasCoarseLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==

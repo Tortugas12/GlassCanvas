@@ -16,11 +16,14 @@ import com.glasscanvas.app.domain.layout.ProfileClassifier
 import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.DockItem
+import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
+import com.glasscanvas.app.domain.model.UtilityAction
 import com.glasscanvas.app.domain.template.BuiltInTemplates
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +35,29 @@ import kotlinx.coroutines.launch
 object WallpaperTouchGuard {
     const val VISIBILITY_SETTLE_WINDOW_MS = 350L
     const val MAX_TAP_DURATION_MS = 450L
+    const val ZOOM_ACTIVE_THRESHOLD = 0.02f
+    const val ZOOM_RETURN_SETTLE_MS = 350L
+    const val OFFSET_SCROLL_SETTLE_MS = 180L
+
+    fun isZoomBlocking(
+        currentZoom: Float,
+        nowUptimeMs: Long,
+        lastZoomActiveUptimeMs: Long
+    ): Boolean {
+        if (currentZoom > ZOOM_ACTIVE_THRESHOLD) return true
+        if (lastZoomActiveUptimeMs <= 0L) return false
+        val elapsed = nowUptimeMs - lastZoomActiveUptimeMs
+        return elapsed in 0L until ZOOM_RETURN_SETTLE_MS
+    }
+
+    fun isScrollSettling(
+        nowUptimeMs: Long,
+        lastOffsetChangedUptimeMs: Long
+    ): Boolean {
+        if (lastOffsetChangedUptimeMs <= 0L) return false
+        val elapsed = nowUptimeMs - lastOffsetChangedUptimeMs
+        return elapsed in 0L until OFFSET_SCROLL_SETTLE_MS
+    }
 
     fun shouldAcceptTouchEvent(
         isVisible: Boolean,
@@ -39,11 +65,17 @@ object WallpaperTouchGuard {
         hasActiveOverlay: Boolean,
         nowUptimeMs: Long,
         lastVisibleUptimeMs: Long,
-        pointerCount: Int
+        pointerCount: Int,
+        currentZoom: Float = 0f,
+        lastZoomActiveUptimeMs: Long = 0L,
+        lastOffsetChangedUptimeMs: Long = 0L,
+        isBlockedByHomeGuard: Boolean = false
     ): Boolean {
-        if (!isVisible || isPreview || hasActiveOverlay) return false
+        if (!isVisible || isPreview || hasActiveOverlay || isBlockedByHomeGuard) return false
         if (pointerCount != 1) return false
         if (nowUptimeMs - lastVisibleUptimeMs < VISIBILITY_SETTLE_WINDOW_MS) return false
+        if (isZoomBlocking(currentZoom, nowUptimeMs, lastZoomActiveUptimeMs)) return false
+        if (isScrollSettling(nowUptimeMs, lastOffsetChangedUptimeMs)) return false
         return true
     }
 
@@ -57,7 +89,11 @@ object WallpaperTouchGuard {
         downTimeMs: Long,
         upTimeMs: Long,
         distancePx: Float,
-        touchSlopPx: Float
+        touchSlopPx: Float,
+        currentZoom: Float = 0f,
+        lastZoomActiveUptimeMs: Long = 0L,
+        lastOffsetChangedUptimeMs: Long = 0L,
+        isBlockedByHomeGuard: Boolean = false
     ): Boolean {
         if (!shouldAcceptTouchEvent(
                 isVisible = isVisible,
@@ -65,7 +101,11 @@ object WallpaperTouchGuard {
                 hasActiveOverlay = hasActiveOverlay,
                 nowUptimeMs = nowUptimeMs,
                 lastVisibleUptimeMs = lastVisibleUptimeMs,
-                pointerCount = pointerCount
+                pointerCount = pointerCount,
+                currentZoom = currentZoom,
+                lastZoomActiveUptimeMs = lastZoomActiveUptimeMs,
+                lastOffsetChangedUptimeMs = lastOffsetChangedUptimeMs,
+                isBlockedByHomeGuard = isBlockedByHomeGuard
             )
         ) {
             return false
@@ -78,8 +118,10 @@ object WallpaperTouchGuard {
 
     fun shouldRunContinuousLoop(
         bgType: BackgroundType,
-        hasRipple: Boolean
+        hasRipple: Boolean,
+        isOverlayOrLaunchPending: Boolean = false
     ): Boolean {
+        if (isOverlayOrLaunchPending) return false
         if (hasRipple) return true
         return when (bgType) {
             BackgroundType.AURORA_SHADER,
@@ -112,6 +154,12 @@ class GlassWallpaperService : WallpaperService() {
                 scheduleNextClockTickIfNeeded()
             }
         }
+        private val launchPendingExpiryRunnable = Runnable {
+            updateFrameLoopState()
+        }
+        private val overlayStateListener: () -> Unit = {
+            clockHandler.post { updateFrameLoopState() }
+        }
 
         private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var stateJob: Job? = null
@@ -128,6 +176,11 @@ class GlassWallpaperService : WallpaperService() {
         private var surfaceHeight = 0
         private var parallaxX = 0f
         private var parallaxY = 0f
+        private var currentZoom = 0f
+        private var lastZoomActiveUptimeMs = 0L
+        private var lastOffsetChangedUptimeMs = 0L
+        private var lastXOffset = Float.NaN
+        private var lastYOffset = Float.NaN
         private var startTimeMs = SystemClock.uptimeMillis()
         private var activeRipple: TouchRippleState? = null
         private var downX = 0f
@@ -138,6 +191,7 @@ class GlassWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
             setOffsetNotificationsEnabled(true)
+            ForegroundOverlayTracker.addListener(overlayStateListener)
             startObservingState()
         }
 
@@ -155,6 +209,16 @@ class GlassWallpaperService : WallpaperService() {
             updateFrameLoopState()
         }
 
+        override fun onZoomChanged(zoom: Float) {
+            super.onZoomChanged(zoom)
+            val clamped = if (zoom.isFinite()) zoom.coerceIn(0f, 1f) else 0f
+            currentZoom = clamped
+            if (clamped > WallpaperTouchGuard.ZOOM_ACTIVE_THRESHOLD) {
+                lastZoomActiveUptimeMs = SystemClock.uptimeMillis()
+                isPotentialTap = false
+            }
+        }
+
         override fun onOffsetsChanged(
             xOffset: Float,
             yOffset: Float,
@@ -163,6 +227,14 @@ class GlassWallpaperService : WallpaperService() {
             xPixelOffset: Int,
             yPixelOffset: Int
         ) {
+            if (!lastXOffset.isNaN() &&
+                (abs(xOffset - lastXOffset) > 0.002f || abs(yOffset - lastYOffset) > 0.002f)
+            ) {
+                lastOffsetChangedUptimeMs = SystemClock.uptimeMillis()
+                isPotentialTap = false
+            }
+            lastXOffset = xOffset
+            lastYOffset = yOffset
             parallaxX = (xOffset - 0.5f) * 2f
             parallaxY = (yOffset - 0.5f) * 2f
             if (isVisible) drawFrame(currentTimeSec())
@@ -180,6 +252,7 @@ class GlassWallpaperService : WallpaperService() {
                 drawFrame(currentTimeSec())
                 updateFrameLoopState()
             } else {
+                clockHandler.removeCallbacks(launchPendingExpiryRunnable)
                 stopFrameLoop()
                 stopClockTicks()
                 if (telemetryStarted) {
@@ -191,14 +264,20 @@ class GlassWallpaperService : WallpaperService() {
 
         override fun onTouchEvent(event: MotionEvent) {
             val nowUptimeMs = SystemClock.uptimeMillis()
-            val hasOverlay = ForegroundOverlayTracker.hasActiveOverlay()
+            val hasOverlay = ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs) ||
+                ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs)
+            val blockedByHomeGuard = HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs)
             if (!WallpaperTouchGuard.shouldAcceptTouchEvent(
                     isVisible = isVisible,
                     isPreview = isPreview,
                     hasActiveOverlay = hasOverlay,
                     nowUptimeMs = nowUptimeMs,
                     lastVisibleUptimeMs = lastVisibleUptimeMs,
-                    pointerCount = event.pointerCount
+                    pointerCount = event.pointerCount,
+                    currentZoom = currentZoom,
+                    lastZoomActiveUptimeMs = lastZoomActiveUptimeMs,
+                    lastOffsetChangedUptimeMs = lastOffsetChangedUptimeMs,
+                    isBlockedByHomeGuard = blockedByHomeGuard
                 )
             ) {
                 isPotentialTap = false
@@ -234,7 +313,11 @@ class GlassWallpaperService : WallpaperService() {
                                 downTimeMs = event.downTime,
                                 upTimeMs = event.eventTime,
                                 distancePx = dist,
-                                touchSlopPx = touchSlopPx
+                                touchSlopPx = touchSlopPx,
+                                currentZoom = currentZoom,
+                                lastZoomActiveUptimeMs = lastZoomActiveUptimeMs,
+                                lastOffsetChangedUptimeMs = lastOffsetChangedUptimeMs,
+                                isBlockedByHomeGuard = blockedByHomeGuard
                             )
                         ) {
                             handleTap(event.x, event.y)
@@ -247,6 +330,8 @@ class GlassWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            ForegroundOverlayTracker.removeListener(overlayStateListener)
+            clockHandler.removeCallbacks(launchPendingExpiryRunnable)
             stopFrameLoop()
             stopClockTicks()
             if (telemetryStarted) {
@@ -260,8 +345,18 @@ class GlassWallpaperService : WallpaperService() {
 
         override fun doFrame(frameTimeNanos: Long) {
             if (!isVisible || !isRunningLoop) return
+            val overlayOrPending = ForegroundOverlayTracker.isOverlayOrLaunchPending()
+            if (overlayOrPending) {
+                stopFrameLoop()
+                return
+            }
             drawFrame(currentTimeSec())
-            if (WallpaperTouchGuard.shouldRunContinuousLoop(currentPreset.background.type, activeRipple != null)) {
+            if (WallpaperTouchGuard.shouldRunContinuousLoop(
+                    bgType = currentPreset.background.type,
+                    hasRipple = activeRipple != null,
+                    isOverlayOrLaunchPending = false
+                )
+            ) {
                 Choreographer.getInstance().postFrameCallback(this)
             } else {
                 stopFrameLoop()
@@ -298,12 +393,29 @@ class GlassWallpaperService : WallpaperService() {
         }
 
         private fun updateFrameLoopState() {
+            clockHandler.removeCallbacks(launchPendingExpiryRunnable)
             if (!isVisible) {
                 stopFrameLoop()
                 stopClockTicks()
                 return
             }
-            if (WallpaperTouchGuard.shouldRunContinuousLoop(currentPreset.background.type, activeRipple != null)) {
+            val overlayOrPending = ForegroundOverlayTracker.isOverlayOrLaunchPending()
+            if (overlayOrPending) {
+                stopFrameLoop()
+                if (!ForegroundOverlayTracker.hasActiveOverlay()) {
+                    clockHandler.postDelayed(
+                        launchPendingExpiryRunnable,
+                        ForegroundOverlayTracker.LAUNCH_PENDING_TIMEOUT_MS + 50L
+                    )
+                }
+                return
+            }
+            if (WallpaperTouchGuard.shouldRunContinuousLoop(
+                    bgType = currentPreset.background.type,
+                    hasRipple = activeRipple != null,
+                    isOverlayOrLaunchPending = false
+                )
+            ) {
                 stopClockTicks()
                 startFrameLoop()
             } else {
@@ -398,14 +510,43 @@ class GlassWallpaperService : WallpaperService() {
                 density = density
             ) ?: return
 
-            activeRipple = TouchRippleState(x = x, y = y, startTimeSec = currentTimeSec())
-            updateFrameLoopState()
+            if (isPopupLaunchTarget(target)) {
+                activeRipple = null
+                ForegroundOverlayTracker.markLaunchPending()
+                stopFrameLoop()
+            } else {
+                activeRipple = TouchRippleState(x = x, y = y, startTimeSec = currentTimeSec())
+                updateFrameLoopState()
+            }
+
             when (target) {
                 is WallpaperTapTarget.MediaControl -> handleMediaControl(target.action)
                 is WallpaperTapTarget.DockSlot -> launchDockItem(target.module, target.item, x, y)
                 is WallpaperTapTarget.DockOverflow -> handleDockOverflowTap(target, x, y)
                 is WallpaperTapTarget.ModuleBody -> handleModuleTap(target, x, y)
             }
+        }
+
+        private fun isPopupLaunchTarget(target: WallpaperTapTarget): Boolean = when (target) {
+            is WallpaperTapTarget.DockOverflow -> true
+            is WallpaperTapTarget.ModuleBody -> sheetClassNameOrNullFor(target.module) != null
+            is WallpaperTapTarget.DockSlot ->
+                target.item.itemType == DockItemType.FOLDER ||
+                    (target.item.itemType == DockItemType.UTILITY &&
+                        target.item.utilityAction?.isPopupSheetAction() == true)
+            is WallpaperTapTarget.MediaControl -> false
+        }
+
+        private fun UtilityAction.isPopupSheetAction(): Boolean = when (this) {
+            UtilityAction.OPEN_MEDIA_HUB,
+            UtilityAction.OPEN_WEATHER,
+            UtilityAction.OPEN_NOTIFICATIONS,
+            UtilityAction.OPEN_SYSTEM_STATS,
+            UtilityAction.OPEN_CALENDAR,
+            UtilityAction.OPEN_NOTES,
+            UtilityAction.OPEN_BATTERY,
+            UtilityAction.OPEN_GLOBAL_SEARCH -> true
+            else -> false
         }
 
         private fun handleMediaControl(action: MediaControlAction) {
@@ -444,7 +585,9 @@ class GlassWallpaperService : WallpaperService() {
                 putExtra(EXTRA_ORIGIN_X, originX)
                 putExtra(EXTRA_ORIGIN_Y, originY)
             }
-            BalLaunchHelper.startActivitySafely(applicationContext, intent)
+            if (!BalLaunchHelper.startActivitySafely(applicationContext, intent)) {
+                ForegroundOverlayTracker.clearLaunchPending()
+            }
         }
 
         private fun handleModuleTap(target: WallpaperTapTarget.ModuleBody, tapX: Float, tapY: Float) {
@@ -460,7 +603,9 @@ class GlassWallpaperService : WallpaperService() {
                 putExtra(EXTRA_ORIGIN_X, originX)
                 putExtra(EXTRA_ORIGIN_Y, originY)
             }
-            BalLaunchHelper.startActivitySafely(applicationContext, intent)
+            if (!BalLaunchHelper.startActivitySafely(applicationContext, intent)) {
+                ForegroundOverlayTracker.clearLaunchPending()
+            }
         }
 
         private fun currentTimeSec(): Float = (SystemClock.uptimeMillis() - startTimeMs) / 1000f

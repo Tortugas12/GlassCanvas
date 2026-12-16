@@ -57,7 +57,8 @@ class GlassCanvasApp : Application() {
     val presetRepository: PresetRepository by lazy {
         PresetRepository(
             presetDao = database.presetDao(),
-            preferences = displayPreferences
+            preferences = displayPreferences,
+            scope = applicationScope
         )
     }
 

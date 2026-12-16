@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.net.URI
 import java.util.concurrent.Executors
@@ -138,7 +139,12 @@ class QuickDockResolver(context: Context) {
                 putExtra(GlassWallpaperService.EXTRA_ORIGIN_X, originX)
                 putExtra(GlassWallpaperService.EXTRA_ORIGIN_Y, originY)
             }
-            return BalLaunchHelper.startActivitySafely(context, intent)
+            ForegroundOverlayTracker.markLaunchPending()
+            val launched = BalLaunchHelper.startActivitySafely(context, intent)
+            if (!launched) {
+                ForegroundOverlayTracker.clearLaunchPending()
+            }
+            return launched
         }
         if (item.itemType == DockItemType.UTILITY) {
             val action = item.utilityAction ?: return false

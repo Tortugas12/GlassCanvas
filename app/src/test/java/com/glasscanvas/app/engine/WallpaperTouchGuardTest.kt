@@ -173,4 +173,139 @@ class WallpaperTouchGuardTest {
         assertEquals(4, CanvasSceneRenderer.calculateInSampleSize(12000, 9000, 1080, 2400))
         assertEquals(4, CanvasSceneRenderer.calculateInSampleSize(12000, 1000, 1080, 2400))
     }
+
+    @Test
+    fun `isZoomBlocking blocks active zoom and 350ms post-zoom settle window`() {
+        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
+        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.02f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
+        assertTrue(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.05f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
+        assertTrue(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_349L, lastZoomActiveUptimeMs = 2_000L))
+        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_350L, lastZoomActiveUptimeMs = 2_000L))
+
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_200L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                currentZoom = 0f,
+                lastZoomActiveUptimeMs = 2_000L
+            )
+        )
+        assertTrue(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_350L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                currentZoom = 0f,
+                lastZoomActiveUptimeMs = 2_000L
+            )
+        )
+    }
+
+    @Test
+    fun `isScrollSettling blocks for 180ms after offset change`() {
+        assertFalse(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_000L, lastOffsetChangedUptimeMs = 0L))
+        assertTrue(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_179L, lastOffsetChangedUptimeMs = 2_000L))
+        assertFalse(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_180L, lastOffsetChangedUptimeMs = 2_000L))
+
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_100L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                lastOffsetChangedUptimeMs = 2_000L
+            )
+        )
+    }
+
+    @Test
+    fun `rejects touch and tap-up when blocked by home guard`() {
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                isBlockedByHomeGuard = true
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTapUp(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                downTimeMs = 1_900L,
+                upTimeMs = 2_000L,
+                distancePx = 4f,
+                touchSlopPx = 24f,
+                isBlockedByHomeGuard = true
+            )
+        )
+    }
+
+    @Test
+    fun `continuous loop pauses immediately when overlay or launch is pending`() {
+        assertFalse(
+            WallpaperTouchGuard.shouldRunContinuousLoop(
+                bgType = BackgroundType.AURORA_SHADER,
+                hasRipple = true,
+                isOverlayOrLaunchPending = true
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldRunContinuousLoop(
+                bgType = BackgroundType.OLED_PURE_BLACK,
+                hasRipple = true,
+                isOverlayOrLaunchPending = true
+            )
+        )
+    }
+
+    @Test
+    fun `foreground overlay tracker pending launch auto-expires and close settle window enforces 250ms`() {
+        var listenerCalls = 0
+        val listener: () -> Unit = { listenerCalls++ }
+        ForegroundOverlayTracker.addListener(listener)
+
+        ForegroundOverlayTracker.markLaunchPending(nowUptimeMs = 5_000L)
+        assertTrue(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 5_000L))
+        assertTrue(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 6_199L))
+        assertFalse(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 6_200L))
+
+        // onOverlayStarted clears pending and activates overlay
+        ForegroundOverlayTracker.markLaunchPending(nowUptimeMs = 7_000L)
+        ForegroundOverlayTracker.onOverlayStarted()
+        assertTrue(ForegroundOverlayTracker.hasActiveOverlay())
+        assertTrue(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 9_000L))
+
+        // onOverlayStopped records close settle window (250ms)
+        ForegroundOverlayTracker.onOverlayStopped(nowUptimeMs = 10_000L)
+        assertFalse(ForegroundOverlayTracker.hasActiveOverlay())
+        assertFalse(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 10_000L))
+        assertTrue(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_000L))
+        assertTrue(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_249L))
+        assertFalse(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_250L))
+
+        // clearLaunchPending clears immediately
+        ForegroundOverlayTracker.markLaunchPending(nowUptimeMs = 11_000L)
+        ForegroundOverlayTracker.clearLaunchPending()
+        assertFalse(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 11_100L))
+
+        assertTrue(listenerCalls >= 4)
+        ForegroundOverlayTracker.removeListener(listener)
+    }
 }
