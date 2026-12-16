@@ -1,6 +1,8 @@
 package com.glasscanvas.app.engine
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -378,5 +380,259 @@ class HomeWindowClassifierTest {
                 selfPackage = selfPkg
             ) == true
         )
+    }
+
+    @Test
+    fun `evaluateLauncherSurface classifies One UI Home, App Drawer, Open Folder, Finder, and fallbacks`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+
+        // Bare One UI Home Screen (home_screen visible, no overlays) -> true
+        assertEquals(
+            true,
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = oneUiPkg,
+                    hasVisibleNonHomeOverlayNode = false,
+                    hasVisibleHomeWorkspaceNode = true
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+
+        // One UI App Drawer (apps_screen visible, home_screen gone) -> false
+        assertEquals(
+            false,
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = oneUiPkg,
+                    hasVisibleNonHomeOverlayNode = true,
+                    hasVisibleHomeWorkspaceNode = false
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+
+        // One UI Open Folder over Home Screen (folder_container AND home_screen visible) -> false (overlay wins)
+        assertEquals(
+            false,
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = oneUiPkg,
+                    hasVisibleNonHomeOverlayNode = true,
+                    hasVisibleHomeWorkspaceNode = true
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+
+        // Non-launcher app -> false
+        assertEquals(
+            false,
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = "com.android.chrome",
+                    hasVisibleNonHomeOverlayNode = false,
+                    hasVisibleHomeWorkspaceNode = false
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+
+        // Self package or blank package -> null (defer)
+        assertNull(
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = selfPkg,
+                    hasVisibleNonHomeOverlayNode = false,
+                    hasVisibleHomeWorkspaceNode = false
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+        assertNull(
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = "  ",
+                    hasVisibleNonHomeOverlayNode = false,
+                    hasVisibleHomeWorkspaceNode = false
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+
+        // Unrecognized third-party launcher with neither node ID present -> null (defer to window stack)
+        assertNull(
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = LauncherSurfaceSnapshot(
+                    activePackageName = oneUiPkg,
+                    hasVisibleNonHomeOverlayNode = false,
+                    hasVisibleHomeWorkspaceNode = false
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            )
+        )
+    }
+
+    @Test
+    fun `One UI bare home screen unblocks and self-heals stale blockedByLauncherSubscreen state`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+        val oneUiWindow = listOf(
+            InteractiveWindowSnapshot(
+                packageName = oneUiPkg,
+                title = "One UI Home",
+                isApplicationWindow = true,
+                isInputMethod = false,
+                isFocused = true,
+                layer = 1
+            )
+        )
+        var currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = false,
+            hasVisibleHomeWorkspaceNode = true
+        )
+
+        HomeScreenGuardTracker.onServiceConnected(
+            selfPackage = selfPkg,
+            defaultHomePackage = oneUiPkg,
+            windowSupplier = { oneUiWindow },
+            launcherSurfaceSupplier = { currentSurface }
+        )
+
+        // Simulate stale launcher subscreen block from a missed home-return event
+        HomeScreenGuardTracker.onWindowStateChanged(
+            packageName = oneUiPkg,
+            className = "com.sec.android.app.launcher.activities.LauncherActivity",
+            eventText = "Apps screen",
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 1_000L
+        )
+
+        // Bare home workspace self-heals: settles for 150ms, then unblocks on first tap after 150ms
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_100L))
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_249L))
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_250L))
+
+        // Subsequent taps remain unblocked
+        currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = false,
+            hasVisibleHomeWorkspaceNode = true
+        )
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_000L))
+    }
+
+    @Test
+    fun `One UI App Drawer, Open Folder, and Finder block taps even when window title stays One UI Home`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+        val oneUiWindow = listOf(
+            InteractiveWindowSnapshot(
+                packageName = oneUiPkg,
+                title = "One UI Home",
+                isApplicationWindow = true,
+                isInputMethod = false,
+                isFocused = true,
+                layer = 1
+            )
+        )
+        var currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = false,
+            hasVisibleHomeWorkspaceNode = true
+        )
+
+        HomeScreenGuardTracker.onServiceConnected(
+            selfPackage = selfPkg,
+            defaultHomePackage = oneUiPkg,
+            windowSupplier = { oneUiWindow },
+            launcherSurfaceSupplier = { currentSurface }
+        )
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_000L))
+
+        // 1. One UI App Drawer (apps_screen visible, home_screen gone)
+        currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = true,
+            hasVisibleHomeWorkspaceNode = false
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_500L))
+
+        // 2. One UI Open Folder over Home Screen (folder_container visible with home_screen also visible)
+        currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = true,
+            hasVisibleHomeWorkspaceNode = true
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_000L))
+
+        // 3. One UI Open Folder inside App Drawer (folder_container visible, home_screen gone)
+        currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = true,
+            hasVisibleHomeWorkspaceNode = false
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_500L))
+
+        // 4. One UI Finder / Search (gesture_control_layout visible)
+        currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = true,
+            hasVisibleHomeWorkspaceNode = false
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_000L))
+    }
+
+    @Test
+    fun `returning from One UI App Drawer to Home Screen settles for 150ms then unblocks on first tap`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+        val oneUiWindow = listOf(
+            InteractiveWindowSnapshot(
+                packageName = oneUiPkg,
+                title = "One UI Home",
+                isApplicationWindow = true,
+                isInputMethod = false,
+                isFocused = true,
+                layer = 1
+            )
+        )
+        var currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = true,
+            hasVisibleHomeWorkspaceNode = false
+        )
+
+        HomeScreenGuardTracker.onServiceConnected(
+            selfPackage = selfPkg,
+            defaultHomePackage = oneUiPkg,
+            windowSupplier = { oneUiWindow },
+            launcherSurfaceSupplier = { currentSurface }
+        )
+
+        // Blocked while in App Drawer
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 5_000L))
+
+        // User closes App Drawer back to bare Home Screen
+        currentSurface = LauncherSurfaceSnapshot(
+            activePackageName = oneUiPkg,
+            hasVisibleNonHomeOverlayNode = false,
+            hasVisibleHomeWorkspaceNode = true
+        )
+        // Blocked during 150ms settle window
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 5_200L))
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 5_349L))
+        // Immediately unblocked on the first tap at/after 150ms
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 5_350L))
     }
 }

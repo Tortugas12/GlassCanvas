@@ -13,6 +13,12 @@ import com.glasscanvas.app.engine.GlassHomeGuardAccessibilityService
 import com.glasscanvas.app.engine.GlassWallpaperService
 import com.glasscanvas.app.engine.HomeScreenGuardTracker
 
+enum class HomeGuardStatus {
+    ACTIVE,
+    NEEDS_REENABLE,
+    OFF
+}
+
 object ApplyWallpaperHelper {
 
     fun launchLiveWallpaperPicker(context: Context): Boolean {
@@ -41,27 +47,31 @@ object ApplyWallpaperHelper {
         true
     }.getOrDefault(false)
 
-    fun isHomeGuardAccessibilityEnabled(context: Context): Boolean {
-        if (HomeScreenGuardTracker.isServiceConnected()) return true
+    fun getHomeGuardStatus(context: Context): HomeGuardStatus {
+        if (HomeScreenGuardTracker.isServiceConnected()) return HomeGuardStatus.ACTIVE
         val enabled = runCatching {
             Settings.Secure.getString(
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             )
         }.getOrNull().orEmpty()
-        if (enabled.isBlank()) return false
+        if (enabled.isBlank()) return HomeGuardStatus.OFF
         val expected = ComponentName(context, GlassHomeGuardAccessibilityService::class.java)
         val fullFlat = expected.flattenToString()
         val shortFlat = expected.flattenToShortString()
         val className = GlassHomeGuardAccessibilityService::class.java.name
-        return enabled.split(':').any { rawEntry ->
+        val listedAsEnabled = enabled.split(':').any { rawEntry ->
             val entry = rawEntry.trim()
             entry.equals(fullFlat, ignoreCase = true) ||
                 entry.equals(shortFlat, ignoreCase = true) ||
                 entry.endsWith("/$className", ignoreCase = true) ||
                 ComponentName.unflattenFromString(entry) == expected
         }
+        return if (listedAsEnabled) HomeGuardStatus.NEEDS_REENABLE else HomeGuardStatus.OFF
     }
+
+    fun isHomeGuardAccessibilityEnabled(context: Context): Boolean =
+        getHomeGuardStatus(context) == HomeGuardStatus.ACTIVE
 
     fun hasCoarseLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==

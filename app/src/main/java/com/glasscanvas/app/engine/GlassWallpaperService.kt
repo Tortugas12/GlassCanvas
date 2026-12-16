@@ -264,9 +264,17 @@ class GlassWallpaperService : WallpaperService() {
 
         override fun onTouchEvent(event: MotionEvent) {
             val nowUptimeMs = SystemClock.uptimeMillis()
+            val actionMasked = event.actionMasked
             val hasOverlay = ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs) ||
                 ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs)
-            val blockedByHomeGuard = HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs)
+            val blockedByHomeGuard = if (
+                actionMasked == MotionEvent.ACTION_DOWN ||
+                actionMasked == MotionEvent.ACTION_UP
+            ) {
+                HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs)
+            } else {
+                false
+            }
             if (!WallpaperTouchGuard.shouldAcceptTouchEvent(
                     isVisible = isVisible,
                     isPreview = isPreview,
@@ -285,7 +293,7 @@ class GlassWallpaperService : WallpaperService() {
                 return
             }
 
-            when (event.actionMasked) {
+            when (actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y

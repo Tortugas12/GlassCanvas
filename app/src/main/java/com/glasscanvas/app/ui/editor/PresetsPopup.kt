@@ -45,14 +45,14 @@ fun PresetsPopup(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var homeGuardEnabled by remember {
-        mutableStateOf(ApplyWallpaperHelper.isHomeGuardAccessibilityEnabled(context))
+    var homeGuardStatus by remember {
+        mutableStateOf(ApplyWallpaperHelper.getHomeGuardStatus(context))
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                homeGuardEnabled = ApplyWallpaperHelper.isHomeGuardAccessibilityEnabled(context)
+                homeGuardStatus = ApplyWallpaperHelper.getHomeGuardStatus(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -61,36 +61,54 @@ fun PresetsPopup(
         }
     }
 
+    val bannerFillColor = when (homeGuardStatus) {
+        HomeGuardStatus.ACTIVE -> Color(0x2E34D399)
+        HomeGuardStatus.NEEDS_REENABLE -> Color(0x2EF59E0B)
+        HomeGuardStatus.OFF -> Color(0x1AFFFFFF)
+    }
+    val bannerBorderColor = when (homeGuardStatus) {
+        HomeGuardStatus.ACTIVE -> Color(0xFF34D399)
+        HomeGuardStatus.NEEDS_REENABLE -> Color(0xFFF59E0B)
+        HomeGuardStatus.OFF -> Color(0x33FFFFFF)
+    }
+    val bannerTitleColor = when (homeGuardStatus) {
+        HomeGuardStatus.ACTIVE -> Color(0xFFA7F3D0)
+        HomeGuardStatus.NEEDS_REENABLE -> Color(0xFFFDE68A)
+        HomeGuardStatus.OFF -> Color.White
+    }
+    val bannerTitle = when (homeGuardStatus) {
+        HomeGuardStatus.ACTIVE -> "Home Screen Guard Active"
+        HomeGuardStatus.NEEDS_REENABLE -> "Home Guard Needs Re-enable"
+        HomeGuardStatus.OFF -> "Zoom Guard Active (Default)"
+    }
+    val bannerSubtitle = when (homeGuardStatus) {
+        HomeGuardStatus.ACTIVE ->
+            "Blocks App Drawer, folders, Finder & overlays. Tap to manage."
+        HomeGuardStatus.NEEDS_REENABLE ->
+            "Android paused the service after an update. Tap to toggle it off and back on in Accessibility."
+        HomeGuardStatus.OFF ->
+            "Tap to enable optional Accessibility Home Guard to block One UI App Drawer & folder taps."
+    }
+
     GlassPopupContainer(title = "Presets", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (homeGuardEnabled) Color(0x2E34D399) else Color(0x1AFFFFFF),
-                        RoundedCornerShape(12.dp)
-                    )
-                    .border(
-                        1.dp,
-                        if (homeGuardEnabled) Color(0xFF34D399) else Color(0x33FFFFFF),
-                        RoundedCornerShape(12.dp)
-                    )
+                    .background(bannerFillColor, RoundedCornerShape(12.dp))
+                    .border(1.dp, bannerBorderColor, RoundedCornerShape(12.dp))
                     .clickable { ApplyWallpaperHelper.openAccessibilitySettings(context) }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = if (homeGuardEnabled) "Home Screen Guard Active" else "Zoom Guard Active (Default)",
-                    color = if (homeGuardEnabled) Color(0xFFA7F3D0) else Color.White,
+                    text = bannerTitle,
+                    color = bannerTitleColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = if (homeGuardEnabled) {
-                        "Blocks App Drawer & folder taps across all launchers. Tap to manage."
-                    } else {
-                        "Tap to enable optional Accessibility Home Guard if your launcher still lets App Drawer taps through."
-                    },
+                    text = bannerSubtitle,
                     color = Color(0xCCFFFFFF),
                     fontSize = 11.sp
                 )

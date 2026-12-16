@@ -15,6 +15,12 @@ data class InteractiveWindowSnapshot(
     val layer: Int
 )
 
+data class LauncherSurfaceSnapshot(
+    val activePackageName: String?,
+    val hasVisibleNonHomeOverlayNode: Boolean,
+    val hasVisibleHomeWorkspaceNode: Boolean
+)
+
 object HomeWindowClassifier {
     private val NON_HOME_CLASS_TOKENS = listOf(
         "folder",
@@ -132,6 +138,25 @@ object HomeWindowClassifier {
         if (NON_HOME_TEXT_TOKENS.any { normalizedTitle.contains(it) }) return false
         return true
     }
+
+    /**
+     * Evaluates deterministic launcher view-ID visibility in the active window.
+     * Returns `false` if a non-launcher app or a visible launcher overlay (App Drawer, open folder,
+     * Finder/Search, Recents) is active, `true` if a positive home-workspace node is visible with
+     * no non-home overlays, or `null` to defer to the interactive window stack.
+     */
+    fun evaluateLauncherSurface(
+        snapshot: LauncherSurfaceSnapshot,
+        defaultHomePackage: String?,
+        selfPackage: String
+    ): Boolean? {
+        val pkg = snapshot.activePackageName?.trim().orEmpty()
+        if (pkg.isEmpty() || pkg == selfPackage) return null
+        if (!isLauncherPackage(pkg, defaultHomePackage)) return false
+        if (snapshot.hasVisibleNonHomeOverlayNode) return false
+        if (snapshot.hasVisibleHomeWorkspaceNode) return true
+        return null
+    }
 }
 
 object HomeScreenGuardTracker {
@@ -142,17 +167,20 @@ object HomeScreenGuardTracker {
     private val blockedByLauncherSubscreen = AtomicBoolean(false)
     private val lastReturnedHomeUptimeMs = AtomicLong(0L)
     private val liveWindowSupplier = AtomicReference<(() -> List<InteractiveWindowSnapshot>)?>(null)
+    private val launcherSurfaceSupplier = AtomicReference<(() -> LauncherSurfaceSnapshot?)?>(null)
     private val defaultHomePackageRef = AtomicReference<String?>(null)
     private val selfPackageRef = AtomicReference<String>("")
 
     fun onServiceConnected(
         selfPackage: String = "",
         defaultHomePackage: String? = null,
-        windowSupplier: (() -> List<InteractiveWindowSnapshot>)? = null
+        windowSupplier: (() -> List<InteractiveWindowSnapshot>)? = null,
+        launcherSurfaceSupplier: (() -> LauncherSurfaceSnapshot?)? = null
     ) {
         selfPackageRef.set(selfPackage)
         defaultHomePackageRef.set(defaultHomePackage)
         liveWindowSupplier.set(windowSupplier)
+        this.launcherSurfaceSupplier.set(launcherSurfaceSupplier)
         serviceConnected.set(true)
         onBareHomeWorkspace.set(true)
         blockedByLauncherSubscreen.set(false)
@@ -165,6 +193,7 @@ object HomeScreenGuardTracker {
         blockedByLauncherSubscreen.set(false)
         lastReturnedHomeUptimeMs.set(0L)
         liveWindowSupplier.set(null)
+        launcherSurfaceSupplier.set(null)
     }
 
     fun isServiceConnected(): Boolean = serviceConnected.get()
@@ -239,19 +268,73 @@ object HomeScreenGuardTracker {
 
     fun isBlockedByNonHomeWindow(nowUptimeMs: Long = SystemClock.uptimeMillis()): Boolean {
         if (!serviceConnected.get()) return false
-        val supplier = liveWindowSupplier.get()
-        if (supplier != null) {
-            val windows = runCatching { supplier() }.getOrDefault(emptyList())
-            if (windows.isNotEmpty()) {
+        val defaultHomePackage = defaultHomePackageRef.get()
+        val selfPackage = selfPackageRef.get()
+
+        val windows = liveWindowSupplier.get()?.let { supplier ->
+            runCatching { supplier() }.getOrDefault(emptyList())
+        }.orEmpty()
+        if (windows.isNotEmpty()) {
+            val liveIsHome = HomeWindowClassifier.evaluateLiveWindows(
+                windows = windows,
+                defaultHomePackage = defaultHomePackage,
+                selfPackage = selfPackage
+            )
+            if (liveIsHome == false) {
                 onLiveWindowsUpdated(
                     windows = windows,
-                    defaultHomePackage = defaultHomePackageRef.get(),
-                    selfPackage = selfPackageRef.get(),
+                    defaultHomePackage = defaultHomePackage,
+                    selfPackage = selfPackage,
                     nowUptimeMs = nowUptimeMs
                 )
+                return true
             }
         }
-        if (!onBareHomeWorkspace.get()) return true
+
+        val surfaceSnapshot = launcherSurfaceSupplier.get()?.let { supplier ->
+            runCatching { supplier() }.getOrNull()
+        }
+        val surfaceIsHome = surfaceSnapshot?.let { snapshot ->
+            HomeWindowClassifier.evaluateLauncherSurface(
+                snapshot = snapshot,
+                defaultHomePackage = defaultHomePackage,
+                selfPackage = selfPackage
+            )
+        }
+        when (surfaceIsHome) {
+            false -> {
+                onBareHomeWorkspace.set(false)
+                val isLauncherPkg = HomeWindowClassifier.isLauncherPackage(
+                    surfaceSnapshot.activePackageName,
+                    defaultHomePackage
+                )
+                blockedByLauncherSubscreen.set(isLauncherPkg)
+                return true
+            }
+            true -> {
+                blockedByLauncherSubscreen.set(false)
+                val wasHome = onBareHomeWorkspace.getAndSet(true)
+                if (!wasHome) {
+                    lastReturnedHomeUptimeMs.set(nowUptimeMs)
+                }
+                return isWithinHomeReturnSettleWindow(nowUptimeMs)
+            }
+            null -> {
+                if (windows.isNotEmpty()) {
+                    onLiveWindowsUpdated(
+                        windows = windows,
+                        defaultHomePackage = defaultHomePackage,
+                        selfPackage = selfPackage,
+                        nowUptimeMs = nowUptimeMs
+                    )
+                }
+                if (!onBareHomeWorkspace.get()) return true
+                return isWithinHomeReturnSettleWindow(nowUptimeMs)
+            }
+        }
+    }
+
+    private fun isWithinHomeReturnSettleWindow(nowUptimeMs: Long): Boolean {
         val returnedAt = lastReturnedHomeUptimeMs.get()
         if (returnedAt <= 0L) return false
         val elapsed = nowUptimeMs - returnedAt
@@ -264,6 +347,7 @@ object HomeScreenGuardTracker {
         blockedByLauncherSubscreen.set(false)
         lastReturnedHomeUptimeMs.set(0L)
         liveWindowSupplier.set(null)
+        launcherSurfaceSupplier.set(null)
         defaultHomePackageRef.set(null)
         selfPackageRef.set("")
     }

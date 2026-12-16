@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
 class GlassHomeGuardAccessibilityService : AccessibilityService() {
@@ -18,7 +19,8 @@ class GlassHomeGuardAccessibilityService : AccessibilityService() {
         HomeScreenGuardTracker.onServiceConnected(
             selfPackage = packageName,
             defaultHomePackage = cachedHomePackage,
-            windowSupplier = ::captureInteractiveWindows
+            windowSupplier = ::captureInteractiveWindows,
+            launcherSurfaceSupplier = ::captureLauncherSurface
         )
     }
 
@@ -77,6 +79,41 @@ class GlassHomeGuardAccessibilityService : AccessibilityService() {
         }
     }.getOrDefault(emptyList())
 
+    private fun captureLauncherSurface(): LauncherSurfaceSnapshot? {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return null
+        val pkg = root.packageName?.toString()
+        if (pkg.isNullOrBlank() || pkg == packageName) return null
+        if (!HomeWindowClassifier.isLauncherPackage(pkg, resolveDefaultHomePackageCached())) {
+            return LauncherSurfaceSnapshot(
+                activePackageName = pkg,
+                hasVisibleNonHomeOverlayNode = false,
+                hasVisibleHomeWorkspaceNode = false
+            )
+        }
+        val hasVisibleOverlay = hasVisibleNode(root, pkg, NON_HOME_OVERLAY_VIEW_IDS)
+        val hasVisibleHome = if (hasVisibleOverlay) {
+            false
+        } else {
+            hasVisibleNode(root, pkg, HOME_WORKSPACE_VIEW_IDS)
+        }
+        return LauncherSurfaceSnapshot(
+            activePackageName = pkg,
+            hasVisibleNonHomeOverlayNode = hasVisibleOverlay,
+            hasVisibleHomeWorkspaceNode = hasVisibleHome
+        )
+    }
+
+    private fun hasVisibleNode(
+        root: AccessibilityNodeInfo,
+        pkg: String,
+        idNames: List<String>
+    ): Boolean = idNames.any { idName ->
+        val nodes = runCatching {
+            root.findAccessibilityNodeInfosByViewId("$pkg:id/$idName")
+        }.getOrNull().orEmpty()
+        nodes.any { node -> runCatching { node.isVisibleToUser }.getOrDefault(false) }
+    }
+
     private fun resolveDefaultHomePackageCached(): String? {
         val now = System.currentTimeMillis()
         if (cachedHomePackage == null || now - lastHomeLookupMs > HOME_PACKAGE_REFRESH_MS) {
@@ -97,5 +134,23 @@ class GlassHomeGuardAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val HOME_PACKAGE_REFRESH_MS = 30_000L
+
+        private val NON_HOME_OVERLAY_VIEW_IDS = listOf(
+            "apps_screen",
+            "vertical_applist_container",
+            "folder_container",
+            "open_folder_cell_layout",
+            "gesture_control_layout",
+            "recentContainer",
+            "apps_view",
+            "folder_content",
+            "overview_panel"
+        )
+
+        private val HOME_WORKSPACE_VIEW_IDS = listOf(
+            "home_screen",
+            "workspace_pot_view",
+            "workspace"
+        )
     }
 }
