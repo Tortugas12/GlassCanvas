@@ -49,13 +49,13 @@ class WallpaperTouchGuardTest {
     }
 
     @Test
-    fun `enforces 350ms visibility settle window`() {
+    fun `enforces 200ms visibility settle window`() {
         assertFalse(
             WallpaperTouchGuard.shouldAcceptTouchEvent(
                 isVisible = true,
                 isPreview = false,
                 hasActiveOverlay = false,
-                nowUptimeMs = 1_349L,
+                nowUptimeMs = 1_199L,
                 lastVisibleUptimeMs = 1_000L,
                 pointerCount = 1
             )
@@ -65,7 +65,7 @@ class WallpaperTouchGuardTest {
                 isVisible = true,
                 isPreview = false,
                 hasActiveOverlay = false,
-                nowUptimeMs = 1_350L,
+                nowUptimeMs = 1_200L,
                 lastVisibleUptimeMs = 1_000L,
                 pointerCount = 1
             )
@@ -175,19 +175,44 @@ class WallpaperTouchGuardTest {
     }
 
     @Test
-    fun `isZoomBlocking blocks active zoom and 350ms post-zoom settle window`() {
+    fun `isZoomBlocking blocks active zoom above 0_15 and 200ms post-zoom settle window`() {
         assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
-        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.02f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
-        assertTrue(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.05f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
-        assertTrue(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_349L, lastZoomActiveUptimeMs = 2_000L))
-        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_350L, lastZoomActiveUptimeMs = 2_000L))
+        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.10f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
+        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.15f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
+        assertTrue(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0.20f, nowUptimeMs = 2_000L, lastZoomActiveUptimeMs = 0L))
+        assertTrue(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_199L, lastZoomActiveUptimeMs = 2_000L))
+        assertFalse(WallpaperTouchGuard.isZoomBlocking(currentZoom = 0f, nowUptimeMs = 2_200L, lastZoomActiveUptimeMs = 2_000L))
 
+        assertTrue(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                currentZoom = 0.10f,
+                lastZoomActiveUptimeMs = 0L
+            )
+        )
         assertFalse(
             WallpaperTouchGuard.shouldAcceptTouchEvent(
                 isVisible = true,
                 isPreview = false,
                 hasActiveOverlay = false,
-                nowUptimeMs = 2_200L,
+                nowUptimeMs = 2_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                currentZoom = 0.20f,
+                lastZoomActiveUptimeMs = 0L
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 2_150L,
                 lastVisibleUptimeMs = 1_000L,
                 pointerCount = 1,
                 currentZoom = 0f,
@@ -199,7 +224,7 @@ class WallpaperTouchGuardTest {
                 isVisible = true,
                 isPreview = false,
                 hasActiveOverlay = false,
-                nowUptimeMs = 2_350L,
+                nowUptimeMs = 2_200L,
                 lastVisibleUptimeMs = 1_000L,
                 pointerCount = 1,
                 currentZoom = 0f,
@@ -209,10 +234,10 @@ class WallpaperTouchGuardTest {
     }
 
     @Test
-    fun `isScrollSettling blocks for 180ms after offset change`() {
+    fun `isScrollSettling blocks for 120ms after offset change`() {
         assertFalse(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_000L, lastOffsetChangedUptimeMs = 0L))
-        assertTrue(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_179L, lastOffsetChangedUptimeMs = 2_000L))
-        assertFalse(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_180L, lastOffsetChangedUptimeMs = 2_000L))
+        assertTrue(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_119L, lastOffsetChangedUptimeMs = 2_000L))
+        assertFalse(WallpaperTouchGuard.isScrollSettling(nowUptimeMs = 2_120L, lastOffsetChangedUptimeMs = 2_000L))
 
         assertFalse(
             WallpaperTouchGuard.shouldAcceptTouchEvent(
@@ -276,7 +301,7 @@ class WallpaperTouchGuardTest {
     }
 
     @Test
-    fun `foreground overlay tracker pending launch auto-expires and close settle window enforces 250ms`() {
+    fun `foreground overlay tracker pending launch auto-expires and close settle window enforces 150ms`() {
         var listenerCalls = 0
         val listener: () -> Unit = { listenerCalls++ }
         ForegroundOverlayTracker.addListener(listener)
@@ -292,13 +317,13 @@ class WallpaperTouchGuardTest {
         assertTrue(ForegroundOverlayTracker.hasActiveOverlay())
         assertTrue(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 9_000L))
 
-        // onOverlayStopped records close settle window (250ms)
+        // onOverlayStopped records close settle window (150ms)
         ForegroundOverlayTracker.onOverlayStopped(nowUptimeMs = 10_000L)
         assertFalse(ForegroundOverlayTracker.hasActiveOverlay())
         assertFalse(ForegroundOverlayTracker.isOverlayOrLaunchPending(nowUptimeMs = 10_000L))
         assertTrue(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_000L))
-        assertTrue(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_249L))
-        assertFalse(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_250L))
+        assertTrue(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_149L))
+        assertFalse(ForegroundOverlayTracker.isWithinCloseSettleWindow(nowUptimeMs = 10_150L))
 
         // clearLaunchPending clears immediately
         ForegroundOverlayTracker.markLaunchPending(nowUptimeMs = 11_000L)

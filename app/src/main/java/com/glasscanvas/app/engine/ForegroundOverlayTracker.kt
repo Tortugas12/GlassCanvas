@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 object ForegroundOverlayTracker {
     const val LAUNCH_PENDING_TIMEOUT_MS = 1_200L
-    const val OVERLAY_CLOSE_SETTLE_MS = 250L
+    const val OVERLAY_CLOSE_SETTLE_MS = 150L
 
     private val activeCount = AtomicInteger(0)
     private val launchPendingUntilMs = AtomicLong(0L)

@@ -4,6 +4,16 @@ import android.os.SystemClock
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+data class InteractiveWindowSnapshot(
+    val packageName: String?,
+    val title: String?,
+    val isApplicationWindow: Boolean,
+    val isInputMethod: Boolean,
+    val isFocused: Boolean,
+    val layer: Int
+)
 
 object HomeWindowClassifier {
     private val NON_HOME_CLASS_TOKENS = listOf(
@@ -56,6 +66,17 @@ object HomeWindowClassifier {
         "nova"
     )
 
+    fun isLauncherPackage(packageName: String?, defaultHomePackage: String?): Boolean {
+        val pkg = packageName?.trim().orEmpty()
+        if (pkg.isEmpty() || pkg == "com.android.systemui") return false
+        return if (!defaultHomePackage.isNullOrBlank()) {
+            pkg == defaultHomePackage
+        } else {
+            val normalizedPkg = pkg.lowercase(Locale.US)
+            FALLBACK_LAUNCHER_PACKAGES.any { normalizedPkg.contains(it) }
+        }
+    }
+
     fun isBareHomeWorkspace(
         packageName: String?,
         className: String?,
@@ -66,14 +87,7 @@ object HomeWindowClassifier {
         val pkg = packageName?.trim().orEmpty()
         if (pkg.isEmpty()) return false
         if (pkg == selfPackage || pkg == "com.android.systemui") return false
-
-        val normalizedPkg = pkg.lowercase(Locale.US)
-        val matchesLauncherPkg = if (!defaultHomePackage.isNullOrBlank()) {
-            pkg == defaultHomePackage
-        } else {
-            FALLBACK_LAUNCHER_PACKAGES.any { normalizedPkg.contains(it) }
-        }
-        if (!matchesLauncherPkg) return false
+        if (!isLauncherPackage(pkg, defaultHomePackage)) return false
 
         val normalizedClass = className?.trim().orEmpty().lowercase(Locale.US)
         val classForNonHomeCheck = normalizedClass.removePrefix("android.widget.")
@@ -87,28 +101,70 @@ object HomeWindowClassifier {
             return true
         }
 
-        // Generic ViewGroup/FrameLayout window inside launcher package: accept only if explicitly announcing Home screen.
         return normalizedText.contains("home screen") || normalizedText == "home"
+    }
+
+    /**
+     * Evaluates the live interactive window stack.
+     * Returns `true` if the top interactive non-self application window is the launcher without a
+     * non-home title, `false` if an IME, SystemUI, another app, or non-home launcher overlay is on top,
+     * or `null` if no interactive windows could be inspected.
+     */
+    fun evaluateLiveWindows(
+        windows: List<InteractiveWindowSnapshot>,
+        defaultHomePackage: String?,
+        selfPackage: String
+    ): Boolean? {
+        if (windows.isEmpty()) return null
+        if (windows.any { it.isInputMethod }) return false
+
+        val appWindows = windows.filter { w ->
+            w.isApplicationWindow && !w.packageName.isNullOrBlank() && w.packageName != selfPackage
+        }
+        if (appWindows.isEmpty()) return null
+
+        val topWindow = appWindows.maxWithOrNull(
+            compareBy<InteractiveWindowSnapshot> { it.isFocused }.thenBy { it.layer }
+        ) ?: return null
+
+        if (!isLauncherPackage(topWindow.packageName, defaultHomePackage)) return false
+        val normalizedTitle = topWindow.title?.trim().orEmpty().lowercase(Locale.US)
+        if (NON_HOME_TEXT_TOKENS.any { normalizedTitle.contains(it) }) return false
+        return true
     }
 }
 
 object HomeScreenGuardTracker {
-    const val HOME_RETURN_SETTLE_MS = 300L
+    const val HOME_RETURN_SETTLE_MS = 150L
 
     private val serviceConnected = AtomicBoolean(false)
     private val onBareHomeWorkspace = AtomicBoolean(true)
+    private val blockedByLauncherSubscreen = AtomicBoolean(false)
     private val lastReturnedHomeUptimeMs = AtomicLong(0L)
+    private val liveWindowSupplier = AtomicReference<(() -> List<InteractiveWindowSnapshot>)?>(null)
+    private val defaultHomePackageRef = AtomicReference<String?>(null)
+    private val selfPackageRef = AtomicReference<String>("")
 
-    fun onServiceConnected() {
+    fun onServiceConnected(
+        selfPackage: String = "",
+        defaultHomePackage: String? = null,
+        windowSupplier: (() -> List<InteractiveWindowSnapshot>)? = null
+    ) {
+        selfPackageRef.set(selfPackage)
+        defaultHomePackageRef.set(defaultHomePackage)
+        liveWindowSupplier.set(windowSupplier)
         serviceConnected.set(true)
         onBareHomeWorkspace.set(true)
+        blockedByLauncherSubscreen.set(false)
         lastReturnedHomeUptimeMs.set(0L)
     }
 
     fun onServiceDisconnected() {
         serviceConnected.set(false)
         onBareHomeWorkspace.set(true)
+        blockedByLauncherSubscreen.set(false)
         lastReturnedHomeUptimeMs.set(0L)
+        liveWindowSupplier.set(null)
     }
 
     fun isServiceConnected(): Boolean = serviceConnected.get()
@@ -122,21 +178,79 @@ object HomeScreenGuardTracker {
         nowUptimeMs: Long = SystemClock.uptimeMillis()
     ) {
         if (!serviceConnected.get()) return
+        val pkg = packageName?.trim().orEmpty()
+        // Never let GlassCanvas's own translucent sheets/Editor poison home-screen state;
+        // ForegroundOverlayTracker owns GlassCanvas overlay gating and releases cleanly on stop.
+        if (pkg.isEmpty() || pkg == selfPackage) return
+
+        selfPackageRef.set(selfPackage)
+        if (!defaultHomePackage.isNullOrBlank()) {
+            defaultHomePackageRef.set(defaultHomePackage)
+        }
+
         val isHome = HomeWindowClassifier.isBareHomeWorkspace(
-            packageName = packageName,
+            packageName = pkg,
             className = className,
             eventText = eventText,
             defaultHomePackage = defaultHomePackage,
             selfPackage = selfPackage
         )
         val wasHome = onBareHomeWorkspace.getAndSet(isHome)
-        if (!wasHome && isHome) {
+        if (isHome) {
+            blockedByLauncherSubscreen.set(false)
+            if (!wasHome) {
+                lastReturnedHomeUptimeMs.set(nowUptimeMs)
+            }
+        } else {
+            val isLauncherPkg = HomeWindowClassifier.isLauncherPackage(pkg, defaultHomePackage)
+            blockedByLauncherSubscreen.set(isLauncherPkg)
+        }
+    }
+
+    fun onLiveWindowsUpdated(
+        windows: List<InteractiveWindowSnapshot>,
+        defaultHomePackage: String?,
+        selfPackage: String,
+        nowUptimeMs: Long = SystemClock.uptimeMillis()
+    ) {
+        if (!serviceConnected.get()) return
+        val liveIsHome = HomeWindowClassifier.evaluateLiveWindows(
+            windows = windows,
+            defaultHomePackage = defaultHomePackage,
+            selfPackage = selfPackage
+        ) ?: return
+
+        if (!liveIsHome) {
+            onBareHomeWorkspace.set(false)
+            // Keep blockedByLauncherSubscreen as-is unless a non-launcher window is now on top.
+            val topApp = windows.filter {
+                it.isApplicationWindow && !it.packageName.isNullOrBlank() && it.packageName != selfPackage
+            }.maxWithOrNull(compareBy<InteractiveWindowSnapshot> { it.isFocused }.thenBy { it.layer })
+            if (topApp != null && !HomeWindowClassifier.isLauncherPackage(topApp.packageName, defaultHomePackage)) {
+                blockedByLauncherSubscreen.set(false)
+            }
+        } else if (!onBareHomeWorkspace.get() && !blockedByLauncherSubscreen.get()) {
+            // A non-launcher transient overlay (SystemUI volume/banner, IME, or another app) closed
+            // and the launcher is back on top — immediately unblock without waiting for a new event.
+            onBareHomeWorkspace.set(true)
             lastReturnedHomeUptimeMs.set(nowUptimeMs)
         }
     }
 
     fun isBlockedByNonHomeWindow(nowUptimeMs: Long = SystemClock.uptimeMillis()): Boolean {
         if (!serviceConnected.get()) return false
+        val supplier = liveWindowSupplier.get()
+        if (supplier != null) {
+            val windows = runCatching { supplier() }.getOrDefault(emptyList())
+            if (windows.isNotEmpty()) {
+                onLiveWindowsUpdated(
+                    windows = windows,
+                    defaultHomePackage = defaultHomePackageRef.get(),
+                    selfPackage = selfPackageRef.get(),
+                    nowUptimeMs = nowUptimeMs
+                )
+            }
+        }
         if (!onBareHomeWorkspace.get()) return true
         val returnedAt = lastReturnedHomeUptimeMs.get()
         if (returnedAt <= 0L) return false
@@ -147,6 +261,10 @@ object HomeScreenGuardTracker {
     internal fun resetForTest() {
         serviceConnected.set(false)
         onBareHomeWorkspace.set(true)
+        blockedByLauncherSubscreen.set(false)
         lastReturnedHomeUptimeMs.set(0L)
+        liveWindowSupplier.set(null)
+        defaultHomePackageRef.set(null)
+        selfPackageRef.set("")
     }
 }

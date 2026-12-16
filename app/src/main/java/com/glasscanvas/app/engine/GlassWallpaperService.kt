@@ -33,11 +33,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 object WallpaperTouchGuard {
-    const val VISIBILITY_SETTLE_WINDOW_MS = 350L
+    const val VISIBILITY_SETTLE_WINDOW_MS = 200L
     const val MAX_TAP_DURATION_MS = 450L
-    const val ZOOM_ACTIVE_THRESHOLD = 0.02f
-    const val ZOOM_RETURN_SETTLE_MS = 350L
-    const val OFFSET_SCROLL_SETTLE_MS = 180L
+    const val ZOOM_ACTIVE_THRESHOLD = 0.15f
+    const val ZOOM_RETURN_SETTLE_MS = 200L
+    const val OFFSET_SCROLL_SETTLE_MS = 120L
 
     fun isZoomBlocking(
         currentZoom: Float,

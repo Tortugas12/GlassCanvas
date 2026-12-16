@@ -117,7 +117,7 @@ class HomeWindowClassifierTest {
     }
 
     @Test
-    fun `tracker fails open when disconnected and enforces 300ms home return settle when connected`() {
+    fun `tracker fails open when disconnected and enforces 150ms home return settle when connected`() {
         val oneUiPkg = "com.sec.android.app.launcher"
         val selfPkg = "com.glasscanvas.app"
 
@@ -148,7 +148,7 @@ class HomeWindowClassifierTest {
         )
         assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_200L))
 
-        // Returning to Home enforces 300ms settle window
+        // Returning to Home enforces 150ms settle window
         HomeScreenGuardTracker.onWindowStateChanged(
             packageName = oneUiPkg,
             className = "com.sec.android.app.launcher.activities.LauncherActivity",
@@ -158,8 +158,8 @@ class HomeWindowClassifierTest {
             nowUptimeMs = 3_000L
         )
         assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_000L))
-        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_299L))
-        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_300L))
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_149L))
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_150L))
 
         // Disconnecting resets and fails open even if last state was non-home
         HomeScreenGuardTracker.onWindowStateChanged(
@@ -175,5 +175,208 @@ class HomeWindowClassifierTest {
         HomeScreenGuardTracker.onServiceDisconnected()
         assertFalse(HomeScreenGuardTracker.isServiceConnected())
         assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 4_100L))
+    }
+
+    @Test
+    fun `selfPackage window state events do not poison home workspace state`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+
+        HomeScreenGuardTracker.onServiceConnected(
+            selfPackage = selfPkg,
+            defaultHomePackage = oneUiPkg
+        )
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_000L))
+
+        // Opening a translucent GlassCanvas sheet must not set onBareHomeWorkspace = false
+        HomeScreenGuardTracker.onWindowStateChanged(
+            packageName = selfPkg,
+            className = "com.glasscanvas.app.ui.sheets.WeatherForecastSheetActivity",
+            eventText = "Weather",
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 1_100L
+        )
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_100L))
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 1_250L))
+    }
+
+    @Test
+    fun `transient systemui block is cleared immediately by live windows when launcher returns to top`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+
+        HomeScreenGuardTracker.onServiceConnected(
+            selfPackage = selfPkg,
+            defaultHomePackage = oneUiPkg
+        )
+
+        // Volume slider / heads-up notification from SystemUI blocks taps
+        HomeScreenGuardTracker.onWindowStateChanged(
+            packageName = "com.android.systemui",
+            className = "com.android.systemui.volume.VolumeDialogImpl",
+            eventText = "Volume",
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 2_000L
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_050L))
+
+        // SystemUI overlay dismisses without firing a fresh launcher TYPE_WINDOW_STATE_CHANGED
+        HomeScreenGuardTracker.onLiveWindowsUpdated(
+            windows = listOf(
+                InteractiveWindowSnapshot(
+                    packageName = oneUiPkg,
+                    title = "One UI Home",
+                    isApplicationWindow = true,
+                    isInputMethod = false,
+                    isFocused = true,
+                    layer = 1
+                )
+            ),
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 2_200L
+        )
+
+        // Enforces 150ms settle window after live recovery, then unblocks
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_349L))
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 2_350L))
+    }
+
+    @Test
+    fun `launcher subscreen block stays blocked on live launcher window and clears on home return`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+
+        HomeScreenGuardTracker.onServiceConnected(
+            selfPackage = selfPkg,
+            defaultHomePackage = oneUiPkg
+        )
+
+        // Enter One UI App Drawer (blockedByLauncherSubscreen = true)
+        HomeScreenGuardTracker.onWindowStateChanged(
+            packageName = oneUiPkg,
+            className = "com.sec.android.app.launcher.activities.LauncherActivity",
+            eventText = "Apps screen",
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 3_000L
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_100L))
+
+        // Live window stack still reports the launcher window without an Apps screen title
+        HomeScreenGuardTracker.onLiveWindowsUpdated(
+            windows = listOf(
+                InteractiveWindowSnapshot(
+                    packageName = oneUiPkg,
+                    title = "One UI Home",
+                    isApplicationWindow = true,
+                    isInputMethod = false,
+                    isFocused = true,
+                    layer = 1
+                )
+            ),
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 3_200L
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 3_500L))
+
+        // Explicit Home return clears launcher subscreen block after 150ms settle
+        HomeScreenGuardTracker.onWindowStateChanged(
+            packageName = oneUiPkg,
+            className = "com.sec.android.app.launcher.activities.LauncherActivity",
+            eventText = "Home screen",
+            defaultHomePackage = oneUiPkg,
+            selfPackage = selfPkg,
+            nowUptimeMs = 4_000L
+        )
+        assertTrue(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 4_149L))
+        assertFalse(HomeScreenGuardTracker.isBlockedByNonHomeWindow(nowUptimeMs = 4_150L))
+    }
+
+    @Test
+    fun `evaluateLiveWindows blocks IME and other apps and allows bare launcher workspace`() {
+        val oneUiPkg = "com.sec.android.app.launcher"
+        val selfPkg = "com.glasscanvas.app"
+
+        // IME open -> blocked
+        assertFalse(
+            HomeWindowClassifier.evaluateLiveWindows(
+                windows = listOf(
+                    InteractiveWindowSnapshot(
+                        packageName = oneUiPkg,
+                        title = "One UI Home",
+                        isApplicationWindow = true,
+                        isInputMethod = false,
+                        isFocused = true,
+                        layer = 1
+                    ),
+                    InteractiveWindowSnapshot(
+                        packageName = "com.samsung.android.honeyboard",
+                        title = "Samsung Keyboard",
+                        isApplicationWindow = false,
+                        isInputMethod = true,
+                        isFocused = false,
+                        layer = 2
+                    )
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            ) == true
+        )
+
+        // Another app focused -> blocked
+        assertFalse(
+            HomeWindowClassifier.evaluateLiveWindows(
+                windows = listOf(
+                    InteractiveWindowSnapshot(
+                        packageName = oneUiPkg,
+                        title = "One UI Home",
+                        isApplicationWindow = true,
+                        isInputMethod = false,
+                        isFocused = false,
+                        layer = 1
+                    ),
+                    InteractiveWindowSnapshot(
+                        packageName = "com.android.chrome",
+                        title = "Chrome",
+                        isApplicationWindow = true,
+                        isInputMethod = false,
+                        isFocused = true,
+                        layer = 2
+                    )
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            ) == true
+        )
+
+        // Bare launcher workspace (even with selfPackage sheet filtered out) -> allowed
+        assertTrue(
+            HomeWindowClassifier.evaluateLiveWindows(
+                windows = listOf(
+                    InteractiveWindowSnapshot(
+                        packageName = oneUiPkg,
+                        title = "One UI Home",
+                        isApplicationWindow = true,
+                        isInputMethod = false,
+                        isFocused = true,
+                        layer = 1
+                    ),
+                    InteractiveWindowSnapshot(
+                        packageName = selfPkg,
+                        title = "GlassCanvas",
+                        isApplicationWindow = true,
+                        isInputMethod = false,
+                        isFocused = true,
+                        layer = 2
+                    )
+                ),
+                defaultHomePackage = oneUiPkg,
+                selfPackage = selfPkg
+            ) == true
+        )
     }
 }

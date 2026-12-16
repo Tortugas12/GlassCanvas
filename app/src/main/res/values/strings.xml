@@ -3,5 +3,5 @@
     <string name="app_name">GlassCanvas</string>
     <string name="wallpaper_description" tools:ignore="UnusedResources">Frosted-glass modular live wallpaper with foldable dual-screen layouts</string>
     <string name="home_guard_service_label">GlassCanvas Home Screen Guard</string>
-    <string name="home_guard_accessibility_description">Optional guard that detects when the App Drawer, launcher folders, or other apps are open so live wallpaper popups only open on the home screen. Does not read screen content.</string>
+    <string name="home_guard_accessibility_description">Optional guard that checks active window types and titles to detect when the App Drawer, launcher folders, or other apps are open so live wallpaper popups only open on the home screen. Never reads text fields or app content.</string>
 </resources>
