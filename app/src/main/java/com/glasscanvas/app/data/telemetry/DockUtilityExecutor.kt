@@ -121,6 +121,7 @@ class DockUtilityExecutor(
         )
         UtilityAction.OPEN_BATTERY -> launchSheet(GlassWallpaperService.SHEET_BATTERY, originX, originY)
         UtilityAction.OPEN_GLOBAL_SEARCH -> launchSheet(GlassWallpaperService.SHEET_GLOBAL_SEARCH, originX, originY)
+        UtilityAction.OPEN_ALARMS -> launchSheet(GlassWallpaperService.SHEET_ALARMS, originX, originY)
     }
 
     private fun toggleWifiOrOpenPanel(): Boolean {

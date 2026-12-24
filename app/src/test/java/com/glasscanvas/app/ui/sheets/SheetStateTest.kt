@@ -125,7 +125,7 @@ class SheetStateTest {
             ModuleType.SYSTEM_STATS to GlassWallpaperService.SHEET_SYSTEM_STATS,
             ModuleType.BATTERY_CARD to GlassWallpaperService.SHEET_BATTERY,
             ModuleType.MEDIA_PLAYER to GlassWallpaperService.SHEET_MEDIA_HUB,
-            ModuleType.CLOCK to GlassWallpaperService.SHEET_CLOCK_DETAIL,
+            ModuleType.CLOCK to GlassWallpaperService.SHEET_ALARMS,
             ModuleType.CALENDAR_DATE to GlassWallpaperService.SHEET_CLOCK_DETAIL,
             ModuleType.GLOBAL_SEARCH to GlassWallpaperService.SHEET_GLOBAL_SEARCH
         )
@@ -262,5 +262,65 @@ class SheetStateTest {
 
         val state12 = ClockDetailFormatter.format(epochMs, use24Hour = false, zoneId = utc, locale = Locale.US)
         assertEquals("3:04:05 PM", state12.timeText)
+    }
+
+    @Test
+    fun `alarms sheet formatter formats today tomorrow future days and countdowns`() {
+        val utc = ZoneId.of("UTC")
+        val now = Instant.parse("2026-12-23T22:00:00Z").toEpochMilli()
+        val tomorrowAlarm = Instant.parse("2026-12-24T06:30:00Z").toEpochMilli()
+
+        val tomorrow12 = AlarmsSheetFormatter.formatNextAlarm(
+            triggerEpochMs = tomorrowAlarm,
+            nowEpochMs = now,
+            use24Hour = false,
+            zoneId = utc,
+            locale = Locale.US
+        )
+        assertEquals("6:30 AM", tomorrow12.timeText)
+        assertTrue(tomorrow12.dayLabel.startsWith("Tomorrow"))
+        assertEquals("in 8h 30m", tomorrow12.countdownLabel)
+
+        val todayAlarm = Instant.parse("2026-12-23T22:45:00Z").toEpochMilli()
+        val today24 = AlarmsSheetFormatter.formatNextAlarm(
+            triggerEpochMs = todayAlarm,
+            nowEpochMs = now,
+            use24Hour = true,
+            zoneId = utc,
+            locale = Locale.US
+        )
+        assertEquals("22:45", today24.timeText)
+        assertTrue(today24.dayLabel.startsWith("Today"))
+        assertEquals("in 45m", today24.countdownLabel)
+
+        val soonAlarm = Instant.parse("2026-12-23T22:00:30Z").toEpochMilli()
+        val soon = AlarmsSheetFormatter.formatNextAlarm(
+            triggerEpochMs = soonAlarm,
+            nowEpochMs = now,
+            use24Hour = false,
+            zoneId = utc,
+            locale = Locale.US
+        )
+        assertEquals("Ringing soon", soon.countdownLabel)
+    }
+
+    @Test
+    fun `notification badge formatter hides zero and caps at 99 plus`() {
+        assertNull(com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(0))
+        assertNull(com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(-3))
+        assertEquals("1", com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(1))
+        assertEquals("42", com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(42))
+        assertEquals("99", com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(99))
+        assertEquals("99+", com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(100))
+        assertEquals("99+", com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(250))
+    }
+
+    @Test
+    fun `clock app launcher identifies Samsung Google and AOSP clock packages`() {
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage("com.sec.android.app.clockpackage"))
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage("com.google.android.deskclock"))
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage("com.android.deskclock"))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage("com.whatsapp"))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage(""))
     }
 }

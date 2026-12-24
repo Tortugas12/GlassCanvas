@@ -6,6 +6,7 @@ import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +50,7 @@ class TelemetryHub(
     val snapshotFlow: StateFlow<TelemetrySnapshot> = _snapshotFlow.asStateFlow()
 
     private var activeClients = 0
+    private var startupJob: Job? = null
     private var collectJob: Job? = null
     private var weatherSyncJob: Job? = null
 
@@ -57,10 +59,13 @@ class TelemetryHub(
         activeClients += 1
         if (activeClients > 1) return
 
-        displayInspector.inspectCurrentDisplay()
-        systemStatsProvider.start(appScope)
-        mediaSessionController.start()
-        systemToggleStateTracker?.start()
+        startupJob?.cancel()
+        startupJob = appScope.launch(Dispatchers.IO) {
+            runCatching { displayInspector.inspectCurrentDisplay() }
+            runCatching { systemStatsProvider.start(appScope) }
+            runCatching { mediaSessionController.start() }
+            runCatching { systemToggleStateTracker?.start() }
+        }
 
         val toggleFlow: StateFlow<SystemToggleStateSnapshot> =
             systemToggleStateTracker?.stateFlow ?: MutableStateFlow(SystemToggleStateSnapshot())
@@ -130,13 +135,17 @@ class TelemetryHub(
         activeClients -= 1
         if (activeClients > 0) return
 
+        startupJob?.cancel()
+        startupJob = null
         collectJob?.cancel()
         collectJob = null
         weatherSyncJob?.cancel()
         weatherSyncJob = null
-        systemStatsProvider.stop()
-        mediaSessionController.stop()
-        systemToggleStateTracker?.stop()
+        appScope.launch(Dispatchers.IO) {
+            runCatching { systemStatsProvider.stop() }
+            runCatching { mediaSessionController.stop() }
+            runCatching { systemToggleStateTracker?.stop() }
+        }
     }
 
     companion object {

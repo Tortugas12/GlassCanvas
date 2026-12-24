@@ -82,6 +82,7 @@ class SystemToggleStateTracker(
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val refreshExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val _stateFlow = MutableStateFlow(SystemToggleStateSnapshot())
     val stateFlow: StateFlow<SystemToggleStateSnapshot> = _stateFlow.asStateFlow()
 
@@ -94,9 +95,15 @@ class SystemToggleStateTracker(
     @Volatile
     private var callbackWifiActive: Boolean? = null
 
+    private fun scheduleRefresh() {
+        refreshExecutor.execute {
+            runCatching { refreshNow() }
+        }
+    }
+
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshNow()
+            scheduleRefresh()
         }
     }
 
@@ -104,19 +111,19 @@ class SystemToggleStateTracker(
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             callbackVpnActive = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
             callbackWifiActive = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-            refreshNow()
+            scheduleRefresh()
         }
 
         override fun onLost(network: Network) {
             callbackVpnActive = null
             callbackWifiActive = null
-            refreshNow()
+            scheduleRefresh()
         }
     }
 
     private val rotationObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean) {
-            refreshNow()
+            scheduleRefresh()
         }
     }
 
@@ -152,7 +159,7 @@ class SystemToggleStateTracker(
                 rotationObserver
             )
         }
-        refreshNow()
+        scheduleRefresh()
     }
 
     @Synchronized

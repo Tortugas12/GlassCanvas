@@ -1,21 +1,33 @@
 package com.glasscanvas.app.engine
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 object ForegroundOverlayTracker {
-    private val activeCount = AtomicInteger(0)
+    private val activeTokens = ConcurrentHashMap.newKeySet<Int>()
+    private val legacyCount = AtomicInteger(0)
+
+    fun onOverlayResumed(token: Int) {
+        activeTokens.add(token)
+    }
+
+    fun onOverlayPaused(token: Int) {
+        activeTokens.remove(token)
+    }
 
     fun onOverlayStarted() {
-        activeCount.incrementAndGet()
+        legacyCount.incrementAndGet()
     }
 
     fun onOverlayStopped() {
-        activeCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        legacyCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
     }
 
-    fun hasActiveOverlay(): Boolean = activeCount.get() > 0
+    fun hasActiveOverlay(): Boolean = activeTokens.isNotEmpty() || legacyCount.get() > 0
 
     internal fun resetForTest() {
-        activeCount.set(0)
+        activeTokens.clear()
+        legacyCount.set(0)
     }
 }
+

@@ -49,13 +49,13 @@ class WallpaperTouchGuardTest {
     }
 
     @Test
-    fun `enforces 350ms visibility settle window`() {
+    fun `enforces 150ms visibility settle window`() {
         assertFalse(
             WallpaperTouchGuard.shouldAcceptTouchEvent(
                 isVisible = true,
                 isPreview = false,
                 hasActiveOverlay = false,
-                nowUptimeMs = 1_349L,
+                nowUptimeMs = 1_149L,
                 lastVisibleUptimeMs = 1_000L,
                 pointerCount = 1
             )
@@ -65,7 +65,7 @@ class WallpaperTouchGuardTest {
                 isVisible = true,
                 isPreview = false,
                 hasActiveOverlay = false,
-                nowUptimeMs = 1_350L,
+                nowUptimeMs = 1_150L,
                 lastVisibleUptimeMs = 1_000L,
                 pointerCount = 1
             )
@@ -163,6 +163,23 @@ class WallpaperTouchGuardTest {
         assertTrue(ForegroundOverlayTracker.hasActiveOverlay())
 
         ForegroundOverlayTracker.onOverlayStopped()
+        assertFalse(ForegroundOverlayTracker.hasActiveOverlay())
+    }
+
+    @Test
+    fun `foreground overlay tracker token set deduplicates resume and clears immediately on pause`() {
+        ForegroundOverlayTracker.onOverlayResumed(101)
+        ForegroundOverlayTracker.onOverlayResumed(101)
+        assertTrue(ForegroundOverlayTracker.hasActiveOverlay())
+
+        ForegroundOverlayTracker.onOverlayPaused(101)
+        assertFalse(ForegroundOverlayTracker.hasActiveOverlay())
+
+        ForegroundOverlayTracker.onOverlayResumed(201)
+        ForegroundOverlayTracker.onOverlayResumed(202)
+        ForegroundOverlayTracker.onOverlayPaused(201)
+        assertTrue(ForegroundOverlayTracker.hasActiveOverlay())
+        ForegroundOverlayTracker.onOverlayPaused(202)
         assertFalse(ForegroundOverlayTracker.hasActiveOverlay())
     }
 

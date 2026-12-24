@@ -81,7 +81,12 @@ class SystemStatsProvider(
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshNow(intent)
+            val scope = activeScope
+            if (scope != null) {
+                scope.launch(Dispatchers.IO) { refreshNow(intent) }
+            } else {
+                refreshNow(intent)
+            }
         }
     }
 
@@ -94,9 +99,11 @@ class SystemStatsProvider(
                 appContext.registerReceiver(batteryReceiver, filter)
             }.getOrNull()
             receiverRegistered = true
-            refreshNow(sticky)
+            scope.launch(Dispatchers.IO) {
+                refreshNow(sticky)
+            }
         }
-        pollJob = scope.launch {
+        pollJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(pollIntervalMs)
                 refreshNow(null)

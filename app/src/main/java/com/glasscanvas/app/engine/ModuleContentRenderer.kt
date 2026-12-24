@@ -621,6 +621,11 @@ class ModuleContentRenderer(
                     drawMiniFolderPreview(canvas, box.centerX, cy, r, item.folderItems, accent, primary, density)
                 }
                 item.itemType == DockItemType.UTILITY && item.utilityAction != null -> {
+                    val badgeCount = if (item.utilityAction == com.glasscanvas.app.domain.model.UtilityAction.OPEN_NOTIFICATIONS) {
+                        telemetry.notifications.sumOf { it.count }
+                    } else {
+                        0
+                    }
                     UtilityIconRenderer.drawUtilityTile(
                         canvas = canvas,
                         action = item.utilityAction,
@@ -629,7 +634,8 @@ class ModuleContentRenderer(
                         radius = r,
                         accentArgb = accent,
                         isActive = telemetry.toggleState.isUtilityActive(item.utilityAction),
-                        density = density
+                        density = density,
+                        badgeCount = badgeCount
                     )
                 }
                 item.itemType == DockItemType.QS_TILE -> {

@@ -133,14 +133,22 @@ class MediaHubSheetActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        ForegroundOverlayTracker.onOverlayStarted()
         app.telemetryHub.start()
         app.mediaSessionController.refreshActiveSession()
     }
 
+    override fun onResume() {
+        super.onResume()
+        ForegroundOverlayTracker.onOverlayResumed(System.identityHashCode(this))
+    }
+
+    override fun onPause() {
+        ForegroundOverlayTracker.onOverlayPaused(System.identityHashCode(this))
+        super.onPause()
+    }
+
     override fun onStop() {
         app.telemetryHub.stop()
-        ForegroundOverlayTracker.onOverlayStopped()
         super.onStop()
     }
 

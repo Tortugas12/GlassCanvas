@@ -51,14 +51,14 @@ object NotificationSheetReducer {
 class NotificationsSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
 
-    override fun onStart() {
-        super.onStart()
-        ForegroundOverlayTracker.onOverlayStarted()
+    override fun onResume() {
+        super.onResume()
+        ForegroundOverlayTracker.onOverlayResumed(System.identityHashCode(this))
     }
 
-    override fun onStop() {
-        ForegroundOverlayTracker.onOverlayStopped()
-        super.onStop()
+    override fun onPause() {
+        ForegroundOverlayTracker.onOverlayPaused(System.identityHashCode(this))
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AirplanemodeActive
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -144,13 +145,21 @@ class FolderSheetActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        ForegroundOverlayTracker.onOverlayStarted()
         app.telemetryHub.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ForegroundOverlayTracker.onOverlayResumed(System.identityHashCode(this))
+    }
+
+    override fun onPause() {
+        ForegroundOverlayTracker.onOverlayPaused(System.identityHashCode(this))
+        super.onPause()
     }
 
     override fun onStop() {
         app.telemetryHub.stop()
-        ForegroundOverlayTracker.onOverlayStopped()
         super.onStop()
     }
 
@@ -342,66 +351,95 @@ class FolderSheetActivity : ComponentActivity() {
                                     }
                                     .padding(10.dp)
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(pillBg, CircleShape)
-                                        .then(
-                                            if (pillBorderColor != Color.Transparent) {
-                                                Modifier.border(1.dp, pillBorderColor, CircleShape)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
+                                val notifBadgeText = if (
+                                    item.itemType == DockItemType.UTILITY &&
+                                    item.utilityAction == UtilityAction.OPEN_NOTIFICATIONS
                                 ) {
-                                    if (item.itemType == DockItemType.QS_TILE) {
-                                        if (iconBitmap != null && !iconBitmap.isRecycled) {
+                                    com.glasscanvas.app.engine.UtilityIconRenderer.formatBadgeCount(
+                                        telemetry.notifications.sumOf { it.count }
+                                    )
+                                } else {
+                                    null
+                                }
+                                Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(pillBg, CircleShape)
+                                            .then(
+                                                if (pillBorderColor != Color.Transparent) {
+                                                    Modifier.border(1.dp, pillBorderColor, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                    ) {
+                                        if (item.itemType == DockItemType.QS_TILE) {
+                                            if (iconBitmap != null && !iconBitmap.isRecycled) {
+                                                Image(
+                                                    bitmap = iconBitmap.asImageBitmap(),
+                                                    contentDescription = item.label.ifBlank { "Quick Tile" },
+                                                    colorFilter = ColorFilter.tint(glyphTint),
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "QS" },
+                                                    color = glyphTint,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        } else if (iconBitmap != null && !iconBitmap.isRecycled) {
                                             Image(
                                                 bitmap = iconBitmap.asImageBitmap(),
-                                                contentDescription = item.label.ifBlank { "Quick Tile" },
-                                                colorFilter = ColorFilter.tint(glyphTint),
+                                                contentDescription = item.label.ifBlank { item.packageName ?: "App icon" },
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                            )
+                                        } else if (item.itemType == DockItemType.UTILITY && item.utilityAction != null) {
+                                            Icon(
+                                                imageVector = utilityIcon(item.utilityAction),
+                                                contentDescription = item.utilityAction.displayName,
+                                                tint = glyphTint,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        } else if (item.itemType == DockItemType.FOLDER) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Folder,
+                                                contentDescription = item.label,
+                                                tint = Color.White,
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         } else {
                                             Text(
-                                                text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "QS" },
-                                                color = glyphTint,
-                                                fontSize = 13.sp,
+                                                text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "?" },
+                                                color = Color.White,
+                                                fontSize = 14.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-                                    } else if (iconBitmap != null && !iconBitmap.isRecycled) {
-                                        Image(
-                                            bitmap = iconBitmap.asImageBitmap(),
-                                            contentDescription = item.label.ifBlank { item.packageName ?: "App icon" },
-                                            contentScale = ContentScale.Crop,
+                                    }
+                                    if (notifBadgeText != null) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                        )
-                                    } else if (item.itemType == DockItemType.UTILITY && item.utilityAction != null) {
-                                        Icon(
-                                            imageVector = utilityIcon(item.utilityAction),
-                                            contentDescription = item.utilityAction.displayName,
-                                            tint = glyphTint,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    } else if (item.itemType == DockItemType.FOLDER) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Folder,
-                                            contentDescription = item.label,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "?" },
-                                            color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                                .align(Alignment.TopEnd)
+                                                .background(Color(0xFFEF4444), RoundedCornerShape(999.dp))
+                                                .border(1.dp, Color(0xCC0D111A), RoundedCornerShape(999.dp))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = notifBadgeText,
+                                                color = Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                                 Text(
@@ -441,6 +479,7 @@ class FolderSheetActivity : ComponentActivity() {
         UtilityAction.VPN_SETTINGS -> Icons.Rounded.VpnKey
         UtilityAction.OPEN_BATTERY -> Icons.Rounded.BatteryChargingFull
         UtilityAction.OPEN_GLOBAL_SEARCH -> Icons.Rounded.Search
+        UtilityAction.OPEN_ALARMS -> Icons.Rounded.Alarm
     }
 
     private fun launchItem(item: DockItem, moduleId: String?, profileName: String?, vpnActive: Boolean) {

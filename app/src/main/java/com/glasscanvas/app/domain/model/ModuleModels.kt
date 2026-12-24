@@ -102,7 +102,8 @@ enum class UtilityAction(
     AIRPLANE_MODE("Airplane Mode"),
     VPN_SETTINGS("VPN"),
     OPEN_BATTERY("Battery Manager", isPopupLauncher = true),
-    OPEN_GLOBAL_SEARCH("Global Search", isPopupLauncher = true)
+    OPEN_GLOBAL_SEARCH("Global Search", isPopupLauncher = true),
+    OPEN_ALARMS("Alarms", isPopupLauncher = true)
 }
 
 @Serializable

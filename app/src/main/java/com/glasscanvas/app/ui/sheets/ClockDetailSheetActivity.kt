@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
 import android.os.Bundle
-import android.provider.AlarmClock
 import android.provider.CalendarContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,14 +105,14 @@ object ClockDetailFormatter {
 class ClockDetailSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
 
-    override fun onStart() {
-        super.onStart()
-        ForegroundOverlayTracker.onOverlayStarted()
+    override fun onResume() {
+        super.onResume()
+        ForegroundOverlayTracker.onOverlayResumed(System.identityHashCode(this))
     }
 
-    override fun onStop() {
-        ForegroundOverlayTracker.onOverlayStopped()
-        super.onStop()
+    override fun onPause() {
+        ForegroundOverlayTracker.onOverlayPaused(System.identityHashCode(this))
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -190,7 +189,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
             )
 
             TranslucentSheetScaffold(
-                title = "Clock & Calendar",
+                title = "Calendar & Time",
                 theme = theme,
                 onDismiss = { finishWithoutWindowTransition() },
                 originXFraction = originX,
@@ -302,11 +301,11 @@ class ClockDetailSheetActivity : ComponentActivity() {
                     }
 
                     Button(
-                        onClick = { openClockApp() },
+                        onClick = { openCalendarApp(selectedDate) },
                         colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Open Clock App", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
+                        Text("Open Calendar App", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -668,10 +667,23 @@ class ClockDetailSheetActivity : ComponentActivity() {
         }
     }
 
-    private fun openClockApp() {
-        val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS)
-        if (BalLaunchHelper.startActivitySafely(this, showAlarms)) {
-            finish()
+    private fun openCalendarApp(date: LocalDate) {
+        val epochMs = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val timeUri = CalendarContract.CONTENT_URI.buildUpon()
+            .appendPath("time")
+            .appendPath(epochMs.toString())
+            .build()
+        val viewIntent = Intent(Intent.ACTION_VIEW, timeUri)
+        if (BalLaunchHelper.startActivitySafely(this, viewIntent)) {
+            finishWithoutWindowTransition()
+            return
+        }
+        val selectorIntent = Intent.makeMainSelectorActivity(
+            Intent.ACTION_MAIN,
+            Intent.CATEGORY_APP_CALENDAR
+        )
+        if (BalLaunchHelper.startActivitySafely(this, selectorIntent)) {
+            finishWithoutWindowTransition()
         }
     }
 }

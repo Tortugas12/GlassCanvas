@@ -39,6 +39,15 @@ object UtilityIconRenderer {
     private val INACTIVE_PILL_BORDER = Color.argb(55, 255, 255, 255)
     private val INACTIVE_GLYPH = Color.argb(220, 235, 240, 250)
 
+    private const val BADGE_FILL_ARGB = 0xFFEF4444.toInt()
+    private const val BADGE_OUTLINE_ARGB = 0xCC0D111A.toInt()
+
+    fun formatBadgeCount(count: Int): String? = when {
+        count <= 0 -> null
+        count > 99 -> "99+"
+        else -> count.toString()
+    }
+
     fun drawUtilityTile(
         canvas: Canvas,
         action: UtilityAction,
@@ -47,7 +56,8 @@ object UtilityIconRenderer {
         radius: Float,
         accentArgb: Int,
         isActive: Boolean,
-        density: Float
+        density: Float,
+        badgeCount: Int = 0
     ) {
         if (radius <= 0f) return
         val s = scratchLocal.get() ?: Scratch()
@@ -71,6 +81,53 @@ object UtilityIconRenderer {
             iconRadius = radius * 0.50f,
             color = glyphColor
         )
+        val badgeText = formatBadgeCount(badgeCount)
+        if (badgeText != null) {
+            drawCountBadge(
+                canvas = canvas,
+                s = s,
+                text = badgeText,
+                cx = cx + radius * 0.68f,
+                cy = cy - radius * 0.68f,
+                tileRadius = radius,
+                density = density
+            )
+        }
+    }
+
+    private fun drawCountBadge(
+        canvas: Canvas,
+        s: Scratch,
+        text: String,
+        cx: Float,
+        cy: Float,
+        tileRadius: Float,
+        density: Float
+    ) {
+        val textSize = (tileRadius * 0.44f).coerceIn(8.5f * density, 11.5f * density)
+        s.textPaint.textSize = textSize
+        s.textPaint.color = Color.WHITE
+        val textW = s.textPaint.measureText(text)
+        val badgeH = (textSize * 1.55f).coerceAtLeast(15f * density)
+        val badgeW = maxOf(badgeH, textW + badgeH * 0.52f)
+        val corner = badgeH * 0.5f
+
+        s.rect.set(
+            cx - badgeW * 0.5f,
+            cy - badgeH * 0.5f,
+            cx + badgeW * 0.5f,
+            cy + badgeH * 0.5f
+        )
+        s.fillPaint.color = BADGE_FILL_ARGB
+        canvas.drawRoundRect(s.rect, corner, corner, s.fillPaint)
+
+        s.strokePaint.color = BADGE_OUTLINE_ARGB
+        s.strokePaint.strokeWidth = (1.25f * density).coerceAtLeast(1f)
+        canvas.drawRoundRect(s.rect, corner, corner, s.strokePaint)
+
+        val fm = s.textPaint.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) * 0.5f
+        canvas.drawText(text, cx, baseline, s.textPaint)
     }
 
     fun drawQsTile(
@@ -203,6 +260,7 @@ object UtilityIconRenderer {
             UtilityAction.VPN_SETTINGS -> drawVpnShield(canvas, s, cx, cy, iconRadius)
             UtilityAction.OPEN_BATTERY -> drawBatteryBolt(canvas, s, cx, cy, iconRadius)
             UtilityAction.OPEN_GLOBAL_SEARCH -> drawSearch(canvas, s, cx, cy, iconRadius, color)
+            UtilityAction.OPEN_ALARMS -> drawAlarmClock(canvas, s, cx, cy, iconRadius)
         }
     }
 
@@ -469,5 +527,17 @@ object UtilityIconRenderer {
             cy + r * 0.72f,
             s.strokePaint
         )
+    }
+
+    private fun drawAlarmClock(canvas: Canvas, s: Scratch, cx: Float, cy: Float, r: Float) {
+        val dialR = r * 0.64f
+        val dialCy = cy + r * 0.08f
+        canvas.drawCircle(cx, dialCy, dialR, s.strokePaint)
+        // Top alarm bells
+        canvas.drawLine(cx - r * 0.70f, cy - r * 0.50f, cx - r * 0.36f, cy - r * 0.76f, s.strokePaint)
+        canvas.drawLine(cx + r * 0.36f, cy - r * 0.76f, cx + r * 0.70f, cy - r * 0.50f, s.strokePaint)
+        // Clock hands
+        canvas.drawLine(cx, dialCy, cx, dialCy - dialR * 0.54f, s.strokePaint)
+        canvas.drawLine(cx, dialCy, cx + dialR * 0.42f, dialCy + dialR * 0.24f, s.strokePaint)
     }
 }
