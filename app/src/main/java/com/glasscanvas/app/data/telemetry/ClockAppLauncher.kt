@@ -32,15 +32,19 @@ object ClockAppLauncher {
         val am = context.getSystemService(AlarmManager::class.java) ?: return null
         val info = am.nextAlarmClock ?: return null
         if (info.triggerTime <= 0L) return null
-        val creatorPackage = info.showIntent?.creatorPackage
-        if (!isRealClockAlarmCreator(creatorPackage)) return null
+        val showIntent = info.showIntent ?: return null
+        if (!isRealClockAlarmCreator(showIntent.creatorPackage, showIntent.isActivity)) return null
         NextAlarmInfo(
             triggerEpochMs = info.triggerTime,
-            showIntent = info.showIntent
+            showIntent = showIntent
         )
     }.getOrNull()
 
-    fun isRealClockAlarmCreator(creatorPackage: String?): Boolean {
+    fun isRealClockAlarmCreator(
+        creatorPackage: String?,
+        isActivityIntent: Boolean = true
+    ): Boolean {
+        if (!isActivityIntent) return false
         if (creatorPackage.isNullOrBlank()) return false
         return isAlarmNotificationPackage(creatorPackage)
     }

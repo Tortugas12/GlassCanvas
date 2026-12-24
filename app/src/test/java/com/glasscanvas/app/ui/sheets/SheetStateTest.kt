@@ -325,13 +325,14 @@ class SheetStateTest {
     }
 
     @Test
-    fun `clock alarm creator filter ignores non-clock schedulers like routines and wellbeing`() {
-        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.sec.android.app.clockpackage"))
-        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.google.android.deskclock"))
-        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.samsung.android.app.routines"))
-        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.samsung.android.forest"))
-        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.google.android.calendar"))
-        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator(null))
-        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator(""))
+    fun `clock alarm creator filter ignores non-clock schedulers and non-activity intents`() {
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.sec.android.app.clockpackage", isActivityIntent = true))
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.google.android.deskclock", isActivityIntent = true))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.sec.android.app.clockpackage", isActivityIntent = false))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.samsung.android.app.routines", isActivityIntent = true))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.samsung.android.forest", isActivityIntent = true))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.google.android.calendar", isActivityIntent = true))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator(null, isActivityIntent = true))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("", isActivityIntent = true))
     }
 }
