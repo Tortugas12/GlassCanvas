@@ -130,12 +130,22 @@ class AlarmsSheetActivity : ComponentActivity() {
 
             var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
             var nextAlarm by remember { mutableStateOf(ClockAppLauncher.readNextAlarm(this)) }
+            var statusMessage by remember { mutableStateOf<String?>(null) }
 
             LaunchedEffect(Unit) {
                 while (true) {
                     nowEpochMs = System.currentTimeMillis()
                     nextAlarm = ClockAppLauncher.readNextAlarm(this@AlarmsSheetActivity)
                     delay(1_000L)
+                }
+            }
+
+            LaunchedEffect(statusMessage) {
+                if (statusMessage != null) {
+                    delay(450L)
+                    nextAlarm = ClockAppLauncher.readNextAlarm(this@AlarmsSheetActivity)
+                    delay(2_550L)
+                    statusMessage = null
                 }
             }
 
@@ -191,10 +201,10 @@ class AlarmsSheetActivity : ComponentActivity() {
                         nowEpochMs = nowEpochMs,
                         use24Hour = use24Hour,
                         accentColor = accentColor,
-                        onOpenAlarm = { alarm ->
-                            val launched = alarm?.showIntent?.let { BalLaunchHelper.sendPendingIntent(it) } == true ||
-                                ClockAppLauncher.openClockApp(this@AlarmsSheetActivity)
-                            if (launched) finishWithoutWindowTransition()
+                        onOpenAlarm = {
+                            if (ClockAppLauncher.openClockApp(this@AlarmsSheetActivity)) {
+                                finishWithoutWindowTransition()
+                            }
                         }
                     )
 
@@ -213,20 +223,26 @@ class AlarmsSheetActivity : ComponentActivity() {
 
                     QuickSetAlarmCard(
                         accentColor = accentColor,
+                        statusMessage = statusMessage,
                         onQuickOffsetMinutes = { offsetMinutes ->
                             val target = Instant.ofEpochMilli(nowEpochMs + offsetMinutes * 60_000L)
                                 .atZone(ZoneId.systemDefault())
-                            if (ClockAppLauncher.openSetAlarm(
-                                    context = this@AlarmsSheetActivity,
-                                    hour = target.hour,
-                                    minute = target.minute
-                                )
-                            ) {
-                                finishWithoutWindowTransition()
+                            val ok = ClockAppLauncher.openSetAlarm(
+                                context = this@AlarmsSheetActivity,
+                                hour = target.hour,
+                                minute = target.minute,
+                                skipUi = true
+                            )
+                            val pattern = if (use24Hour) "HH:mm" else "h:mm a"
+                            val formattedTime = target.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+                            statusMessage = if (ok) {
+                                "Alarm set for $formattedTime"
+                            } else {
+                                "Couldn't set quick alarm"
                             }
                         },
                         onCustomAlarm = {
-                            if (ClockAppLauncher.openSetAlarm(this@AlarmsSheetActivity)) {
+                            if (ClockAppLauncher.openSetAlarm(this@AlarmsSheetActivity, skipUi = false)) {
                                 finishWithoutWindowTransition()
                             }
                         }
@@ -254,7 +270,7 @@ class AlarmsSheetActivity : ComponentActivity() {
         nowEpochMs: Long,
         use24Hour: Boolean,
         accentColor: Color,
-        onOpenAlarm: (NextAlarmInfo?) -> Unit
+        onOpenAlarm: () -> Unit
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -263,7 +279,7 @@ class AlarmsSheetActivity : ComponentActivity() {
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0x1AFFFFFF))
                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                .clickable { onOpenAlarm(nextAlarm) }
+                .clickable { onOpenAlarm() }
                 .padding(14.dp)
         ) {
             Row(
@@ -380,6 +396,7 @@ class AlarmsSheetActivity : ComponentActivity() {
     @Composable
     private fun QuickSetAlarmCard(
         accentColor: Color,
+        statusMessage: String?,
         onQuickOffsetMinutes: (Int) -> Unit,
         onCustomAlarm: () -> Unit
     ) {
@@ -392,12 +409,28 @@ class AlarmsSheetActivity : ComponentActivity() {
                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
-            Text(
-                text = "Quick Set Alarm",
-                color = Color(0xB3FFFFFF),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Quick Set Alarm",
+                    color = Color(0xB3FFFFFF),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!statusMessage.isNullOrBlank()) {
+                    Text(
+                        text = statusMessage,
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()

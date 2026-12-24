@@ -32,11 +32,18 @@ object ClockAppLauncher {
         val am = context.getSystemService(AlarmManager::class.java) ?: return null
         val info = am.nextAlarmClock ?: return null
         if (info.triggerTime <= 0L) return null
+        val creatorPackage = info.showIntent?.creatorPackage
+        if (!isRealClockAlarmCreator(creatorPackage)) return null
         NextAlarmInfo(
             triggerEpochMs = info.triggerTime,
             showIntent = info.showIntent
         )
     }.getOrNull()
+
+    fun isRealClockAlarmCreator(creatorPackage: String?): Boolean {
+        if (creatorPackage.isNullOrBlank()) return false
+        return isAlarmNotificationPackage(creatorPackage)
+    }
 
     fun openClockApp(context: Context): Boolean {
         val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS)
@@ -76,15 +83,17 @@ object ClockAppLauncher {
         context: Context,
         hour: Int? = null,
         minute: Int? = null,
-        message: String? = null
+        message: String? = null,
+        skipUi: Boolean = false
     ): Boolean {
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
             if (hour != null) putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
             if (minute != null) putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
             if (!message.isNullOrBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, message)
-            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            putExtra(AlarmClock.EXTRA_SKIP_UI, skipUi && hour != null && minute != null)
         }
         if (launchExternalIntent(context, intent)) return true
+        if (skipUi) return false
         return openClockApp(context)
     }
 

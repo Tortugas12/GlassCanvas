@@ -323,4 +323,15 @@ class SheetStateTest {
         assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage("com.whatsapp"))
         assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isAlarmNotificationPackage(""))
     }
+
+    @Test
+    fun `clock alarm creator filter ignores non-clock schedulers like routines and wellbeing`() {
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.sec.android.app.clockpackage"))
+        assertTrue(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.google.android.deskclock"))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.samsung.android.app.routines"))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.samsung.android.forest"))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator("com.google.android.calendar"))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator(null))
+        assertFalse(com.glasscanvas.app.data.telemetry.ClockAppLauncher.isRealClockAlarmCreator(""))
+    }
 }
