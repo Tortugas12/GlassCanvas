@@ -2,4 +2,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">GlassCanvas</string>
     <string name="wallpaper_description" tools:ignore="UnusedResources">Frosted-glass modular live wallpaper with foldable dual-screen layouts</string>
+    <string name="launcher_guard_accessibility_label">GlassCanvas Home Screen Guard</string>
+    <string name="launcher_guard_accessibility_description">Detects when your launcher App Drawer, Home Folder, Quick Panel, or another app covers the wallpaper so taps do not bleed through on One UI. Read-only window check; never reads text, passwords, or notifications.</string>
 </resources>

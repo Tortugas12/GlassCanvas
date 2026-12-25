@@ -29,10 +29,12 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.glasscanvas.app.engine.LauncherOverlayTracker
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -198,6 +200,11 @@ fun FloatingToolPill(
                     PillActionRow(Icons.Filled.Wallpaper, "Background") { onOpenPopup(ActivePopup.BACKGROUND) }
                     PillActionRow(Icons.Filled.Palette, "Global Theme") { onOpenPopup(ActivePopup.THEME) }
                     PillActionRow(Icons.Filled.Layers, "Presets") { onOpenPopup(ActivePopup.PRESETS) }
+                    PillActionRow(
+                        icon = Icons.Filled.Shield,
+                        label = "Touch Guard",
+                        accent = LauncherOverlayTracker.isGuardConnected()
+                    ) { onOpenPopup(ActivePopup.TOUCH_GUARD) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillCompactIcon(Icons.AutoMirrored.Filled.Undo, "Undo", enabled = state.canUndo, onClick = onUndo)
                         PillCompactIcon(Icons.AutoMirrored.Filled.Redo, "Redo", enabled = state.canRedo, onClick = onRedo)

@@ -1,6 +1,10 @@
 package com.glasscanvas.app.engine
 
 import com.glasscanvas.app.domain.model.BackgroundType
+import com.glasscanvas.app.domain.model.DockItem
+import com.glasscanvas.app.domain.model.ModuleBounds
+import com.glasscanvas.app.domain.model.ModuleInstance
+import com.glasscanvas.app.domain.model.ModuleType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +16,7 @@ class WallpaperTouchGuardTest {
     @Before
     fun setUp() {
         ForegroundOverlayTracker.resetForTest()
+        LauncherOverlayTracker.resetForTest()
     }
 
     @Test
@@ -84,6 +89,258 @@ class WallpaperTouchGuardTest {
                 pointerCount = 2
             )
         )
+    }
+
+    @Test
+    fun `rejects touches when wallpaper is zoomed out and enforces 150ms zoom settle window`() {
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                wallpaperZoom = 0.05f
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                wallpaperZoom = 1.0f
+            )
+        )
+        // Within 150ms of zoom returning to 0f -> rejected
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_149L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                wallpaperZoom = 0.0f,
+                lastZoomSettledUptimeMs = 5_000L
+            )
+        )
+        // At 150ms after zoom settles -> accepted immediately
+        assertTrue(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_150L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                wallpaperZoom = 0.0f,
+                lastZoomSettledUptimeMs = 5_000L
+            )
+        )
+        // Tiny resting noise <= 0.02f -> accepted with 0ms added delay
+        assertTrue(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                wallpaperZoom = 0.02f
+            )
+        )
+    }
+
+    @Test
+    fun `rejects touches during IME visibility, offset settle, and launcher obstruction`() {
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                isImeVisible = true
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_119L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                lastOffsetChangeUptimeMs = 5_000L
+            )
+        )
+        assertTrue(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_120L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                lastOffsetChangeUptimeMs = 5_000L
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_000L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                isLauncherObstructed = true
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_149L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                lastLauncherHomeUptimeMs = 5_000L
+            )
+        )
+        assertTrue(
+            WallpaperTouchGuard.shouldAcceptTouchEvent(
+                isVisible = true,
+                isPreview = false,
+                hasActiveOverlay = false,
+                nowUptimeMs = 5_150L,
+                lastVisibleUptimeMs = 1_000L,
+                pointerCount = 1,
+                lastLauncherHomeUptimeMs = 5_000L
+            )
+        )
+    }
+
+    @Test
+    fun `detects touches inside top and bottom system bar gesture zones`() {
+        assertTrue(
+            WallpaperTouchGuard.isInsideSystemBarGestureZone(
+                yPx = 40f,
+                surfaceHeightPx = 2400,
+                topInsetPx = 96,
+                bottomInsetPx = 72
+            )
+        )
+        assertTrue(
+            WallpaperTouchGuard.isInsideSystemBarGestureZone(
+                yPx = 2360f,
+                surfaceHeightPx = 2400,
+                topInsetPx = 96,
+                bottomInsetPx = 72
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.isInsideSystemBarGestureZone(
+                yPx = 1200f,
+                surfaceHeightPx = 2400,
+                topInsetPx = 96,
+                bottomInsetPx = 72
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.isInsideSystemBarGestureZone(
+                yPx = 10f,
+                surfaceHeightPx = 0,
+                topInsetPx = 96,
+                bottomInsetPx = 72
+            )
+        )
+    }
+
+    @Test
+    fun `allows only non-sensitive targets on lock screen`() {
+        val bounds = ModuleBounds(0.1f, 0.1f, 0.5f, 0.2f)
+        fun moduleOf(type: ModuleType) = ModuleInstance(id = type.name, type = type, bounds = bounds)
+
+        assertTrue(
+            WallpaperTouchGuard.isTargetAllowedOnLockScreen(
+                WallpaperTapTarget.MediaControl(moduleOf(ModuleType.MEDIA_PLAYER), MediaControlAction.PLAY_PAUSE)
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.isTargetAllowedOnLockScreen(
+                WallpaperTapTarget.DockSlot(
+                    module = moduleOf(ModuleType.QUICK_DOCK),
+                    slotIndex = 0,
+                    item = DockItem(id = "a1", label = "App", packageName = "com.example.app")
+                )
+            )
+        )
+        assertFalse(
+            WallpaperTouchGuard.isTargetAllowedOnLockScreen(
+                WallpaperTapTarget.DockOverflow(module = moduleOf(ModuleType.QUICK_DOCK), startIndex = 4)
+            )
+        )
+
+        val allowedTypes = setOf(
+            ModuleType.CLOCK,
+            ModuleType.WEATHER,
+            ModuleType.SYSTEM_STATS,
+            ModuleType.BATTERY_CARD,
+            ModuleType.MEDIA_PLAYER
+        )
+        for (type in ModuleType.entries) {
+            val expected = type in allowedTypes
+            assertEquals(
+                "Lock screen tap policy mismatch for $type",
+                expected,
+                WallpaperTouchGuard.isTargetAllowedOnLockScreen(WallpaperTapTarget.ModuleBody(moduleOf(type)))
+            )
+        }
+    }
+
+    @Test
+    fun `launcher overlay tracker fails open when disconnected and tracks home return time`() {
+        assertFalse(LauncherOverlayTracker.isGuardConnected())
+        assertFalse(LauncherOverlayTracker.isHomeObstructed())
+        assertEquals(0L, LauncherOverlayTracker.lastReturnedToHomeUptimeMs())
+
+        // Ignored while disconnected
+        LauncherOverlayTracker.updateHomeState(obstructed = true, reason = "App Drawer", nowUptimeMs = 1_000L)
+        assertFalse(LauncherOverlayTracker.isHomeObstructed())
+
+        // Connected -> tracks drawer and home return timestamp
+        LauncherOverlayTracker.onServiceConnected("com.sec.android.app.launcher")
+        assertTrue(LauncherOverlayTracker.isGuardConnected())
+        assertFalse(LauncherOverlayTracker.isHomeObstructed())
+
+        LauncherOverlayTracker.updateHomeState(obstructed = true, reason = "App Drawer", nowUptimeMs = 2_000L)
+        assertTrue(LauncherOverlayTracker.isHomeObstructed())
+        assertEquals("App Drawer", LauncherOverlayTracker.diagnosticsSnapshot().stateReason)
+
+        LauncherOverlayTracker.updateHomeState(obstructed = false, reason = "Home screen", nowUptimeMs = 3_500L)
+        assertFalse(LauncherOverlayTracker.isHomeObstructed())
+        assertEquals(3_500L, LauncherOverlayTracker.lastReturnedToHomeUptimeMs())
+
+        // Zoom diagnostics track live and peak values
+        LauncherOverlayTracker.recordWallpaperZoom(0.65f)
+        LauncherOverlayTracker.recordWallpaperZoom(0.0f)
+        val diag = LauncherOverlayTracker.diagnosticsSnapshot()
+        assertEquals(0.0f, diag.lastObservedZoom, 0.001f)
+        assertEquals(0.65f, diag.peakObservedZoom, 0.001f)
+        LauncherOverlayTracker.resetZoomDiagnostics()
+        assertEquals(0.0f, LauncherOverlayTracker.diagnosticsSnapshot().peakObservedZoom, 0.001f)
+
+        // Disconnect clears obstruction immediately (fail-open)
+        LauncherOverlayTracker.updateHomeState(obstructed = true, reason = "App Drawer", nowUptimeMs = 4_000L)
+        assertTrue(LauncherOverlayTracker.isHomeObstructed())
+        LauncherOverlayTracker.onServiceDisconnected()
+        assertFalse(LauncherOverlayTracker.isGuardConnected())
+        assertFalse(LauncherOverlayTracker.isHomeObstructed())
     }
 
     @Test

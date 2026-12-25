@@ -14,6 +14,7 @@ enum class ActivePopup {
     BACKGROUND,
     THEME,
     PRESETS,
+    TOUCH_GUARD,
     MODULE_EDITOR
 }
 

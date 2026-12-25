@@ -281,6 +281,10 @@ private fun EditorScreen(
                 onDismiss = { viewModel.openPopup(null) },
                 modifier = Modifier.align(Alignment.Center)
             )
+            ActivePopup.TOUCH_GUARD -> TouchGuardPopup(
+                onDismiss = { viewModel.openPopup(null) },
+                modifier = Modifier.align(Alignment.Center)
+            )
             ActivePopup.MODULE_EDITOR -> selected?.let { mod ->
                 ModuleEditorPopup(
                     module = mod,
