@@ -13,7 +13,7 @@ window = "1.5.0"
 coreKtx = "1.18.0"
 lifecycle = "2.10.0"
 serializationJson = "1.11.0"
-coroutines = "1.10.2"
+coroutines = "1.11.0"
 shizuku = "13.1.5"
 junit = "4.13.2"
 
