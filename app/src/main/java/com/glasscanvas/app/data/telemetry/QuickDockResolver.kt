@@ -4,12 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
-import android.widget.Toast
 import androidx.core.net.toUri
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.GlassWallpaperService
+import com.glasscanvas.app.engine.showMessage
 import java.net.URI
 import java.util.concurrent.Executors
 
@@ -134,7 +134,7 @@ class QuickDockResolver(context: Context) {
             originY = originY
         )
         if (!isOpened) {
-            launchFailureMessage(item)?.let { Toast.makeText(appContext, it, Toast.LENGTH_LONG).show() }
+            launchFailureMessage(item)?.let { showMessage(appContext, it) }
         }
         return isOpened
     }
@@ -208,8 +208,8 @@ class QuickDockResolver(context: Context) {
         if (component != null && shizukuBridge?.status() == ShizukuStatus.READY) {
             shellExecutor.execute {
                 val ok = shizukuBridge.clickQsTile(component)
-                if (!ok) {
-                    launchQsTileFallback(context, hostPkg, vpnActive)
+                if (!ok && !launchQsTileFallback(context, hostPkg, vpnActive)) {
+                    launchFailureMessage(item)?.let { showMessage(appContext, it) }
                 }
             }
             return true

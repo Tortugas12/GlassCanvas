@@ -6,8 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
-import android.widget.Toast
 import com.glasscanvas.app.engine.BalLaunchHelper
+import com.glasscanvas.app.engine.showMessage
 
 data class NextAlarmInfo(
     val triggerEpochMs: Long,
@@ -79,7 +79,7 @@ object ClockAppLauncher {
             }
         }
 
-        Toast.makeText(context.applicationContext, "Clock app unavailable", Toast.LENGTH_SHORT).show()
+        showMessage(context, "Clock app unavailable")
         return false
     }
 

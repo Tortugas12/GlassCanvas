@@ -178,6 +178,14 @@
             android:theme="@style/Theme.GlassCanvas.TranslucentSheet"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Shows messages for the wallpaper, whose own toasts Android drops. -->
+        <activity
+            android:name=".engine.MessageActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.GlassCanvas.Message" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
