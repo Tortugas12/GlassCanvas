@@ -330,10 +330,12 @@ object AgslShaders {
         ShaderProgram.SILK_RIBBONS -> SILK_RIBBONS_SRC
     }
 
+    const val WEATHER_MODE_CLEAR_DAY = 0f
+
     fun weatherModeFor(snapshot: WeatherSnapshot?): Float {
-        if (snapshot == null) return 0f
+        if (snapshot == null) return WEATHER_MODE_CLEAR_DAY
         return when (snapshot.condition.iconKey) {
-            "sun" -> 0f
+            "sun" -> WEATHER_MODE_CLEAR_DAY
             "moon" -> 1f
             "cloud",
             "fog",
@@ -346,7 +348,7 @@ object AgslShaders {
             "sleet" -> 3f
             "storm" -> 4f
             "snow" -> 5f
-            else -> if (snapshot.isDay) 0f else 1f
+            else -> if (snapshot.isDay) WEATHER_MODE_CLEAR_DAY else 1f
         }
     }
 

@@ -1,5 +1,7 @@
 package com.glasscanvas.app.engine
 
+import com.glasscanvas.app.data.telemetry.WeatherCondition
+import com.glasscanvas.app.data.telemetry.WeatherSnapshot
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.ModuleBounds
@@ -446,5 +448,34 @@ class WallpaperTouchGuardTest {
         assertEquals(2, CanvasSceneRenderer.calculateInSampleSize(8192, 6144, 1080, 2400))
         assertEquals(4, CanvasSceneRenderer.calculateInSampleSize(12000, 9000, 1080, 2400))
         assertEquals(4, CanvasSceneRenderer.calculateInSampleSize(12000, 1000, 1080, 2400))
+    }
+
+    @Test
+    fun `only a resting clear day is drawn at a low rate`() {
+        fun weather(iconKey: String) = WeatherSnapshot(
+            locationName = "Test",
+            latitude = 0.0,
+            longitude = 0.0,
+            temperature = 20.0,
+            apparentTemperature = 20.0,
+            humidityPercent = 50,
+            windSpeed = 0.0,
+            weatherCode = 0,
+            isDay = true,
+            condition = WeatherCondition(label = iconKey, iconKey = iconKey),
+            useFahrenheit = false
+        )
+        fun delayFor(type: BackgroundType, iconKey: String, hasRipple: Boolean = false) =
+            WallpaperTouchGuard.frameDelayMs(type, hasRipple, weather(iconKey))
+
+        assertEquals(WallpaperTouchGuard.CLEAR_DAY_FRAME_DELAY_MS, delayFor(BackgroundType.WEATHER_LIVE, "sun"))
+        assertEquals(
+            WallpaperTouchGuard.CLEAR_DAY_FRAME_DELAY_MS,
+            WallpaperTouchGuard.frameDelayMs(BackgroundType.WEATHER_LIVE, hasRipple = false, weather = null)
+        )
+        assertEquals(0L, delayFor(BackgroundType.WEATHER_LIVE, "sun", hasRipple = true))
+        assertEquals(0L, delayFor(BackgroundType.WEATHER_LIVE, "rain"))
+        assertEquals(0L, delayFor(BackgroundType.WEATHER_LIVE, "moon"))
+        assertEquals(0L, delayFor(BackgroundType.AURORA_SHADER, "sun"))
     }
 }

@@ -16,6 +16,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.data.telemetry.WeatherSnapshot
 import com.glasscanvas.app.domain.layout.ProfileClassifier
 import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.model.BackgroundType
@@ -35,6 +36,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 object WallpaperTouchGuard {
+    const val CLEAR_DAY_FRAME_DELAY_MS = 250L
     const val VISIBILITY_SETTLE_WINDOW_MS = 150L
     const val ZOOM_SETTLE_WINDOW_MS = 150L
     const val OFFSET_SETTLE_WINDOW_MS = 120L
@@ -142,6 +144,16 @@ object WallpaperTouchGuard {
             ModuleType.WEB_SHORTCUTS,
             ModuleType.GLOBAL_SEARCH -> false
         }
+    }
+
+    /**
+     * Pause before the next frame of an animated background. A clear day only shifts its light rays
+     * faintly, so a few frames a second look the same as sixty and cost far less.
+     */
+    fun frameDelayMs(bgType: BackgroundType, hasRipple: Boolean, weather: WeatherSnapshot?): Long {
+        val isClearDay = bgType == BackgroundType.WEATHER_LIVE &&
+            AgslShaders.weatherModeFor(weather) == AgslShaders.WEATHER_MODE_CLEAR_DAY
+        return if (isClearDay && !hasRipple) CLEAR_DAY_FRAME_DELAY_MS else 0L
     }
 
     fun shouldRunContinuousLoop(
@@ -429,7 +441,12 @@ class GlassWallpaperService : WallpaperService() {
             if (!isVisible || !isRunningLoop) return
             drawFrame(timeSecFromFrameNanos(frameTimeNanos))
             if (WallpaperTouchGuard.shouldRunContinuousLoop(currentPreset.background.type, activeRipple != null)) {
-                Choreographer.getInstance().postFrameCallback(this)
+                val delayMs = WallpaperTouchGuard.frameDelayMs(
+                    bgType = currentPreset.background.type,
+                    hasRipple = activeRipple != null,
+                    weather = currentTelemetry.weather.snapshot
+                )
+                Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
             } else {
                 stopFrameLoop()
                 scheduleNextClockTickIfNeeded()
@@ -465,7 +482,11 @@ class GlassWallpaperService : WallpaperService() {
         }
 
         private fun requestRender() {
-            if (!isVisible || isRunningLoop || singleFrameScheduled) return
+            if (!isVisible || singleFrameScheduled) return
+            if (isRunningLoop) {
+                drawNextLoopFrameNow()
+                return
+            }
             singleFrameScheduled = true
             Choreographer.getInstance().postFrameCallback(singleFrameCallback)
         }
@@ -493,8 +514,17 @@ class GlassWallpaperService : WallpaperService() {
             }
         }
 
+        /** The loop can be pausing between slow frames; a page swipe or a tap must not wait for it. */
+        private fun drawNextLoopFrameNow() {
+            Choreographer.getInstance().removeFrameCallback(this)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
         private fun startFrameLoop() {
-            if (isRunningLoop) return
+            if (isRunningLoop) {
+                drawNextLoopFrameNow()
+                return
+            }
             isRunningLoop = true
             Choreographer.getInstance().postFrameCallback(this)
         }

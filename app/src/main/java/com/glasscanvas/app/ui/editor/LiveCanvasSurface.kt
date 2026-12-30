@@ -92,7 +92,8 @@ class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallb
         val bgType = preset?.background?.type
         if (bgType != null && WallpaperTouchGuard.shouldRunContinuousLoop(bgType, hasRipple = false)) {
             invalidate()
-            Choreographer.getInstance().postFrameCallback(this)
+            val delayMs = WallpaperTouchGuard.frameDelayMs(bgType, hasRipple = false, telemetry.weather.snapshot)
+            Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
         } else {
             stopLoop()
         }
