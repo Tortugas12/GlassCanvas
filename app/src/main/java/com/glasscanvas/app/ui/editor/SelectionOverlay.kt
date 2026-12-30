@@ -196,16 +196,19 @@ fun SelectionOverlay(
         }
 
         if (state.activePopup == null) {
-            state.activeModules.filter { it.visible }.forEach { mod ->
-                val rect = mod.bounds.toCanvasRect(state.canvasWidthPx, state.canvasHeightPx)
-                val badgeX = (rect.right - editBadgeSizePx - editBadgeInsetPx)
-                    .coerceIn(rect.x, (state.canvasWidthPx - editBadgeSizePx).coerceAtLeast(0f))
-                val badgeY = (rect.y + editBadgeInsetPx)
-                    .coerceIn(0f, (state.canvasHeightPx - editBadgeSizePx).coerceAtLeast(0f))
+            val visibleModules = state.activeModules.filter { it.visible }.sortedBy { it.zIndex }
+            val badges = placeEditBadges(
+                cards = visibleModules.map { it.bounds.toCanvasRect(state.canvasWidthPx, state.canvasHeightPx) },
+                badgeSize = editBadgeSizePx,
+                inset = editBadgeInsetPx,
+                canvasWidth = state.canvasWidthPx,
+                canvasHeight = state.canvasHeightPx
+            )
+            visibleModules.zip(badges).forEach { (mod, badge) ->
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .offset { IntOffset(badgeX.roundToInt(), badgeY.roundToInt()) }
+                        .offset { IntOffset(badge.x.roundToInt(), badge.y.roundToInt()) }
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(Color(0xD90A0F18), CircleShape)
