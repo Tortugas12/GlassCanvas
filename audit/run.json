@@ -1,10 +1,98 @@
 {
- "run": 5,
- "note": "pilot",
+ "run": 6,
+ "note": "full matrix",
  "jobs": [
   {
    "device": "phone36",
-   "suite": "pilot"
+   "suite": "editor"
+  },
+  {
+   "device": "phone36",
+   "suite": "looks"
+  },
+  {
+   "device": "phone36",
+   "suite": "presets"
+  },
+  {
+   "device": "phone36",
+   "suite": "wallpaper"
+  },
+  {
+   "device": "phone36",
+   "suite": "sheets"
+  },
+  {
+   "device": "phone36",
+   "suite": "dock"
+  },
+  {
+   "device": "phone36",
+   "suite": "stress"
+  },
+  {
+   "device": "phone36",
+   "suite": "monkey"
+  },
+  {
+   "device": "phone36",
+   "suite": "soak"
+  },
+  {
+   "device": "phone36",
+   "suite": "ux"
+  },
+  {
+   "device": "phone36",
+   "suite": "rel_perf"
+  },
+  {
+   "device": "phone36",
+   "suite": "rel_perfmatrix"
+  },
+  {
+   "device": "phone36",
+   "suite": "rel_smoke"
+  },
+  {
+   "device": "phone33",
+   "suite": "smoke"
+  },
+  {
+   "device": "phone37",
+   "suite": "smoke"
+  },
+  {
+   "device": "small33",
+   "suite": "smoke"
+  },
+  {
+   "device": "tablet36",
+   "suite": "smoke"
+  },
+  {
+   "device": "phone33",
+   "suite": "sheets"
+  },
+  {
+   "device": "phone37",
+   "suite": "sheets"
+  },
+  {
+   "device": "small33",
+   "suite": "ux"
+  },
+  {
+   "device": "tablet36",
+   "suite": "ux"
+  },
+  {
+   "device": "fold36",
+   "suite": "fold"
+  },
+  {
+   "device": "fold36",
+   "suite": "smoke"
   }
  ]
 }

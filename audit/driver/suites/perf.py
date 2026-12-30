@@ -42,12 +42,6 @@ def run(d):
             for _ in range(4): d.home(); o = d.sheet(s); m = re.search(r"TotalTime: (\d+)", o); v.append(int(m.group(1)) if m else 0); time.sleep(.8); d.key("KEYCODE_BACK"); time.sleep(.6)
             r[s] = md(v[1:])
         d.metric("sheet-open-ms", r)
-    with d.check("background-matrix", "10 backgrounds x 0/6/20 cards x blur on/off"):
-        r = {}
-        for bg in BACKGROUNDS:
-            for n in (0, 6, 20):
-                for blur in ((26, 0) if n else (26,)):
-                    d.seed(preset("pm", cards(n), bg, theme={"blurRadiusDp": blur, "cardStyle": "FROSTED_GLASS"})); d.home(); time.sleep(4); r[f"{bg}/{n}/{'blur' if blur else 'noblur'}"] = sample(d, 6, 3); d.metric("matrix", r)
     six = cards(6)
     with d.check("idle-black", "README: true 0 fps idle on pure black"):
         d.seed(preset("ib", [m for m in six if m["type"] != "CLOCK"], "OLED_PURE_BLACK")); d.home(); time.sleep(10); v = []
