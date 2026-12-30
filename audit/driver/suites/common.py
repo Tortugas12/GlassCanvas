@@ -32,3 +32,79 @@ def apply_wallpaper(d):
 def direct_wallpaper(d):
     """Fallback used only for setup."""
     d.sh(f"cmd wallpaper set-live-wallpaper {PKG}/.engine.GlassWallpaperService")
+
+
+def db(d):
+    """The stored presets, decoded. This is the ground truth for what an edit really saved."""
+    raw = d.sh(f"sqlite3 -separator '|~|' {DB} \"SELECT id,name,isBuiltIn,theme,background,snapSettings,compactModules,expandedModules FROM presets;\"")
+    out = []
+    for ln in raw.splitlines():
+        p = ln.split("|~|")
+        if len(p) == 8:
+            out.append(dict(id=p[0], name=p[1], builtin=p[2], theme=json.loads(p[3]), background=json.loads(p[4]), snap=json.loads(p[5]), compact=json.loads(p[6]), expanded=json.loads(p[7])))
+    return out
+
+
+def one(d, i=0, prof="compact"):
+    p = db(d)
+    if not p or not p[0][prof]:
+        return None
+    return p[0][prof][i]
+
+
+def pill(d, item=None):
+    if not d.find("Presets"):
+        d.tap_label("Open Editor Tools")
+        time.sleep(.6)
+    if item:
+        d.tap_label(item)
+        time.sleep(.6)
+
+
+def switch_for(d, label):
+    """Switch on the same row as a text label (labels and switches are separate nodes)."""
+    n = d.scroll_find(label)
+    nodes = d.dump()
+    n = d.find(label, nodes)
+    sw = [x for x in nodes if x.a.get("checkable") == "true" and x.b[1] - 25 <= n.c[1] <= x.b[3] + 25]
+    if not sw:
+        raise AuditFail(f"no switch on the row '{label}'")
+    return sw[0]
+
+
+def slider_after(d, label_rx, frac):
+    """Taps/drags the slider directly below a label to a fraction of its width."""
+    n = d.scroll_find(label_rx, exact=False)
+    nodes = d.dump()
+    n = d.find(label_rx, nodes, exact=False)
+    sl = sorted((x for x in nodes if x.cls.endswith("SeekBar") and x.b[1] >= n.b[1]), key=lambda x: x.b[1])
+    if not sl:
+        raise AuditFail(f"no slider under '{label_rx}'")
+    b = sl[0].b
+    y = (b[1] + b[3]) // 2
+    d.tap(b[0] + (b[2] - b[0]) * min(max(frac, .02), .98), y)
+    time.sleep(.7)
+    return b
+
+
+def seed_editor(d, p):
+    d.seed(p, wait=1)
+    d.home()
+    d.editor()
+
+
+def field(d, label, text, clear=True):
+    n = d.scroll_find(label)
+    d.tap(*n.c)
+    time.sleep(1)
+    if clear:
+        d.key("KEYCODE_MOVE_END")
+        d.sh("input keyevent " + " ".join(["67"] * 60))
+    d.text(text)
+    time.sleep(1.2)
+
+
+def hide_ime(d):
+    if "mInputShown=true" in d.sh("dumpsys input_method | grep mInputShown"):
+        d.key("KEYCODE_BACK")
+        time.sleep(.8)

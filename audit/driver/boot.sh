@@ -34,3 +34,4 @@ done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -50 emulator.log; exit 1; }
 adb root; sleep 3; adb wait-for-device
 adb shell getprop ro.build.fingerprint
+[ -n "${GITHUB_PATH:-}" ] && echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
