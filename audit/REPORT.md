@@ -5,6 +5,16 @@
 **Devices:** GitHub-hosted emulators only (Pixel-style launcher, software-rendered graphics)
 **Evidence:** [`audit-evidence`](https://github.com/Tortugas12/GlassCanvas/tree/audit-evidence), one folder per run. Findings cite runs 6 to 9.
 
+## Update, 30 December 2026: F1 to F7 are fixed
+
+The fixes are on this branch, not on `main`, and were checked in runs 11 to 13. Everything below describes `main` as first tested, except the lines marked "Fixed in".
+
+- **Also fixed (`9541f50`):** while the phone is locked with a PIN or similar, notification cards follow Android's own setting. If Android hides sensitive notifications, cards show only app names and counts. Checked on three devices (API 33 and 36) and the release build.
+- **Regressions:** none found. The smoke suite passed on API 33, 36 and 37 phones, the small phone and the release build. On the foldable and tablet, Android's launcher froze once while the wallpaper was applied; every other check passed.
+- **Startup freeze:** seen twice more on API 36, in runs 11 and 12. The trace examined was again waiting on the emulator's graphics driver.
+- **Unit tests:** 138 pass, up from 127, and lint is clean.
+- **Still open:** F8 to F32.
+
 ## Verdict
 
 The core is solid. The wallpaper draws correctly on every device tested, survives folding, reboots and heavy random input, does not grow in memory, and stops drawing when hidden. All 10 pop-up sheets and all 22 dock actions open something useful.
@@ -38,6 +48,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 ### P0
 
 #### F1. Notes are lost when moving to a new phone
+- **Fixed in `a5195a2`:** the note and layout both came back on API 33 and 36, debug and release. App settings are now included too. Search and battery history are left out on purpose. [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-12/phone36/extras/003-notes-after.jpg) (notes after restore).
 - **Steps:** save a note and a layout, back up, uninstall, reinstall, restore.
 - **Result:** the layout returns, the note does not.
 - **Seen on:** phone API 36 (debug, release) and API 33. Confirmed.
@@ -48,6 +59,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 ### P1
 
 #### F2. The media card says "No Active Media" while music is playing
+- **Fixed in `6bc2b61`:** the card shows music after a start, after switching apps, when music starts later, and after notification access is turned off and on. API 33 and 36, debug and release. [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-13/phone36/fixcards/results.json) (results).
 - **Steps:** allow notification access, play music, look at the media card.
 - **Result:** the card stays empty after the app starts, after switching apps, and when music starts later. Opening the media sheet once corrects it. After that, track changes and all three buttons work.
 - **Seen on:** API 33 and 36, debug and release. The empty card also appears on API 37 and the small phone. Confirmed.
@@ -56,6 +68,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Evidence:** [card while playing](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_confirm/004-region.jpg), [after opening the sheet](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_confirm/011-region.jpg)
 
 #### F3. Launcher Guard blocks every tap
+- **Fixed in `c9cdb77`:** at least 4 of 5 taps work at rest, after the drawer and after an app, and a tap over the open drawer is still blocked. API 33 and 36, debug and release. **Samsung One UI is still untested.** [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-13/phone36/fixcards/results.json) (results).
 - **Steps:** turn on the guard's accessibility service, go home, tap a card.
 - **Result:** 0 of 5 taps work, on a resting home screen, after closing the app drawer and after returning from an app. Turning it off restores all taps.
 - **Seen on:** API 33 and 36, debug and release. Confirmed.
@@ -65,6 +78,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Evidence:** [recorded state](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/results.json)
 
 #### F4. Pop-ups are unreadable in light themes
+- **Fixed in `1e3ea12`:** unit tests hold text to at least 4.5:1 contrast in every built-in preset and theme pack. Phone screenshots were read by eye; dark sheets look unchanged. [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-12/phone36/fixui/results.json) (results and screenshots).
 - **Steps:** choose the built-in preset "Minimal Frosted" or the theme pack "Solar Glass (Light)", then open any sheet.
 - **Result:** white text on a near-white panel.
 - **Seen on:** API 33, 36 and tablet layouts. The preset was checked through the real menu. Confirmed.
@@ -73,6 +87,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Evidence:** [calendar](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/012-light-ClockDetail.jpg), [stats](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/013-light-SystemStats.jpg)
 
 #### F5. The tool menu opens off the bottom of the screen
+- **Fixed in `9db7955`:** the whole menu fits on the phones, small phone, foldable and tablet, in both orientations, at 200% text and right to left. The undo and redo icons, cut in half before, are whole (`1a331c2`). [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-12/phone36/fixui/001-menu.jpg) (default position).
 - **Steps:** open the editor and tap the tool button where it starts.
 - **Result:** only Close and Cards are visible. You must close it and drag the button to the top to reach Apply. In phone landscape, and on a small phone with text at 200%, Apply is unreachable from any position.
 - **Seen on:** API 36 phone, small phone, foldable. Confirmed.
@@ -81,6 +96,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Evidence:** [default position](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/editor/054-pill-default-expanded.jpg), [landscape](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/110-land-pill.jpg), [small phone, 200% text](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/small33/ux/068-font20-pill.jpg)
 
 #### F6. Unsaved notes are thrown away
+- **Fixed in `109a339`:** drafts survive Home, a tap outside, rotation and the app being killed. Save and Cancel clear them. Five device setups, plus the release build. [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-12/tablet36/fixui/010-draft-home.jpg) (after Home).
 - **Steps:** type a note, then press Home or tap outside the sheet.
 - **Result:** the text is gone with no warning. Rotation is safe.
 - **Seen on:** API 33, 36 and 37. Confirmed.
@@ -89,6 +105,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Evidence:** [after Home](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/sheets/042-notes-after-home.jpg), [after tapping outside](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/sheets/044-notes-outside.jpg)
 
 #### F7. Shizuku can never connect
+- **Fixed in `be94f63`:** the provider is now in the installed app on API 33 and 36, debug and release. **Connecting to the real Shizuku app is still untested.** [Evidence](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-12/phone36/extras/results.json) (results).
 - **Result:** the provider that Shizuku delivers its connection to does not exist in the installed app.
 - **Seen on:** API 33 and 36, debug and release. Confirmed. The real Shizuku app was not installed, so the full hand-off was not tried.
 - **Cause:** `AndroidManifest.xml` does not declare `rikka.shizuku.ShizukuProvider`, and the libraries do not add it.
@@ -245,6 +262,8 @@ One earlier run showed file handles rising from 160 to 471 over 200 openings. Th
 
 ## Coverage
 
+Results on `main`, before the fixes.
+
 ✅ passed · ⚠️ works with the findings listed · ❌ broken · – not run
 
 | Area | Phone 36 | Phone 33 | Phone 37 | Fold 36 | Tablet 36 | Small 33 | Findings |
@@ -285,8 +304,8 @@ One earlier run showed file handles rising from 160 to 471 over 200 openings. Th
 4. Media card with Spotify or YouTube Music, after a reboot.
 5. Fold and unfold on a real hinge.
 6. Heat after 30 minutes on the home screen.
-7. Shizuku, once F7 is fixed.
-8. Moving to a second phone, once F1 is fixed.
+7. Shizuku with its real app, now that F7 is fixed.
+8. Moving to a second phone, now that F1 is fixed.
 
 ## Running this again
 
