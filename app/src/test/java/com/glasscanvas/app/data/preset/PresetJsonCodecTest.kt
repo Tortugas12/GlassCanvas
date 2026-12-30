@@ -107,4 +107,18 @@ class PresetJsonCodecTest {
         assertEquals(0f, bounds.x, 0.001f)
         assertEquals(0.8f, bounds.y, 0.001f)
     }
+
+    @Test
+    fun `decode refuses endlessly nested folders without crashing`() {
+        fun presetWithFolders(levels: Int): String {
+            val open = """{"id":"f","label":"f","itemType":"FOLDER","folderItems":[""".repeat(levels)
+            val items = open + """{"id":"leaf","label":"leaf"}""" + "]}".repeat(levels)
+            return """{"id":"n","name":"[[[{{{ \" [","compactModules":[{"id":"q","type":"QUICK_DOCK",""" +
+                """"bounds":{"x":0.1,"y":0.4,"width":0.8,"height":0.2},"config":{"items":[$items]}}]}"""
+        }
+
+        val nested = PresetJsonCodec.decode(presetWithFolders(20))
+        assertTrue(nested.toString(), nested is PresetDecodeResult.Success)
+        assertTrue(PresetJsonCodec.decode(presetWithFolders(4_000)) is PresetDecodeResult.Failure)
+    }
 }

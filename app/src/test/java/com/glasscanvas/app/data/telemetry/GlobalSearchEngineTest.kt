@@ -67,4 +67,11 @@ class GlobalSearchEngineTest {
         assertEquals(1, GlobalSearchEngine.rankApps(apps, "cam", limit = 1).size)
         assertTrue(GlobalSearchEngine.rankApps(apps, "  ").isEmpty())
     }
+
+    @Test
+    fun `evaluateMathOrNull gives up on endless nesting instead of crashing`() {
+        assertEquals("3", GlobalSearchEngine.evaluateMathOrNull("(".repeat(20) + "1 + 2" + ")".repeat(20)))
+        assertNull(GlobalSearchEngine.evaluateMathOrNull("(".repeat(100_000)))
+        assertNull(GlobalSearchEngine.evaluateMathOrNull("1" + "-".repeat(100_000) + "1"))
+    }
 }

@@ -270,6 +270,7 @@ class GlobalSearchEngine(
         private const val MAX_MEDIASTORE_RESULTS = 20
         private const val MAX_BFS_RESULTS = 15
         private const val MAX_BFS_DEPTH = 3
+        private const val MAX_MATH_DEPTH = 64
         private val KEY_RECENT_QUERIES = stringPreferencesKey("recent_search_queries_json")
         private val DOMAIN_TLD_REGEX = Regex(
             """^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(/.*)?$"""
@@ -348,6 +349,7 @@ class GlobalSearchEngine(
 
     private class MathParser(private val input: String) {
         private var pos = 0
+        private var depth = 0
         var binaryOpCount = 0
             private set
 
@@ -392,6 +394,16 @@ class GlobalSearchEngine(
         }
 
         private fun parseFactorOrNull(): Double? {
+            if (depth >= MAX_MATH_DEPTH) return null
+            depth++
+            return try {
+                parseNestedFactorOrNull()
+            } finally {
+                depth--
+            }
+        }
+
+        private fun parseNestedFactorOrNull(): Double? {
             skipWhitespace()
             if (pos >= input.length) return null
             val ch = input[pos]
