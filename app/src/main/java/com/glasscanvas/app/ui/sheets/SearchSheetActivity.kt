@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -142,12 +143,15 @@ class SearchSheetActivity : ComponentActivity() {
                 }
             }
 
+            val resultsListState = rememberLazyListState()
             LaunchedEffect(query) {
                 if (query.isBlank()) {
                     results = GlobalSearchResults()
                 } else {
                     delay(75)
                     results = app.globalSearchEngine.search(query)
+                    // The list would otherwise stay on the row it showed and hide an answer above it.
+                    resultsListState.requestScrollToItem(0)
                 }
             }
 
@@ -287,6 +291,7 @@ class SearchSheetActivity : ComponentActivity() {
                     }
 
                     LazyColumn(
+                        state = resultsListState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
