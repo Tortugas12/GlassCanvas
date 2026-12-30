@@ -5,15 +5,16 @@
 **Devices:** GitHub-hosted emulators only (Pixel-style launcher, software-rendered graphics)
 **Evidence:** [`audit-evidence`](https://github.com/Tortugas12/GlassCanvas/tree/audit-evidence), one folder per run. Findings cite runs 6 to 9.
 
-## Update, 30 December 2026: F1 to F7 are fixed
+## Update, 30 December 2026: F1 to F20 are fixed
 
-The fixes are on this branch, not on `main`, and were checked in runs 11 to 13. Everything below describes `main` as first tested, except the lines marked "Fixed in".
+The fixes are on this branch, not on `main`, and were checked in runs 11 to 18. Everything below describes `main` as first tested, except the lines marked "Fixed in".
 
 - **Also fixed (`9541f50`):** while the phone is locked with a PIN or similar, notification cards follow Android's own setting. If Android hides sensitive notifications, cards show only app names and counts. Checked on three devices (API 33 and 36) and the release build.
-- **Regressions:** none found. The smoke suite passed on API 33, 36 and 37 phones, the small phone and the release build. On the foldable and tablet, Android's launcher froze once while the wallpaper was applied; every other check passed.
-- **Startup freeze:** seen twice more on API 36, in runs 11 and 12. The trace examined was again waiting on the emulator's graphics driver.
-- **Unit tests:** 138 pass, up from 127, and lint is clean.
-- **Still open:** F8 to F32.
+- **Regressions:** none found. The smoke suite passes on all six device setups and the release build, apart from the startup freeze below and, in the first batch, one freeze of Android's own launcher on the foldable and tablet.
+- **Startup freeze:** still seen, and only on API 36, almost always on the first launch on a brand-new emulator. It appeared in 9 of the 22 API 36 test jobs since the F8 to F20 fixes, against 8 of 55 before, so the two versions were compared directly. Installed in turn on the same emulators, launch times match (about 2.55 s). Freezes: 0 of 144 fresh installs before the fixes and 1 of 144 after, then 0 of 96 for each version when the emulator was rebooted before every launch ([one of the results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-18/phone36/abboot@0/results.json)). The fixes are therefore unlikely to be the cause. App traces show the drawing thread in the emulator's graphics path. A real phone has to settle it.
+- **Typing on the tablet:** the emulator twice entered a doubled first letter ("UUndo-me") in a note title, and did not on a third try. The cause was not found.
+- **Unit tests:** 171 pass, up from 127, and lint is clean.
+- **Still open:** F21 to F32.
 
 ## Verdict
 
@@ -120,6 +121,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Cause:** database errors from `data/preset/PresetRepository.kt` are not caught.
 - **Fix:** catch them, keep the last layout in memory, and tell the user. **Effort: M**
 - **Evidence:** [home screen afterwards](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_confirm/022-home-after.jpg)
+- **Fixed in `739c665`, `a528996`:** nine full-disk edits and three full-disk notes, on API 33 and 36 plus the release build. The app and wallpaper stayed up, a message explains the problem, and the edit was saved by itself once there was room. An unsaved note stays open. Evidence: [message](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-15/phone36/fixdisk/006-while-full.jpg)
 
 #### F9. Weather does not recover from an outage
 - **Result:** after a restart offline the forecast is gone, although `docs/integrations/open-meteo-weather.md` promises a saved copy. When the network returns, the error stays for at least 5 minutes until you tap Refresh. The error shows raw technical text.
@@ -127,6 +129,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Cause:** `data/telemetry/WeatherRepository.kt` caches in memory only and has no retry when the network returns.
 - **Fix:** store the last forecast, retry on reconnect, use plain wording. **Effort: M**
 - **Evidence:** [sheet after 5 minutes](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/009-sheet.jpg)
+- **Fixed in `27c1f4d`:** the last forecast survives an offline restart. A forecast that never loaded appeared within 40 seconds of the network returning, and errors are in plain words. Four device setups plus the release build. Evidence: [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-17/small33/fixp2/results.json)
 
 #### F10. Auto-rotate and Do Not Disturb cannot get their permissions
 - **Result:** auto-rotate opens Settings and never toggles. Do Not Disturb sends you to a list that does not contain GlassCanvas. It does toggle once access is forced from a computer.
@@ -134,12 +137,14 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Cause:** `WRITE_SETTINGS` and `ACCESS_NOTIFICATION_POLICY` are missing from the manifest (`data/telemetry/DockUtilityExecutor.kt:181`, `:208`).
 - **Fix:** declare both and send users to the right grant screens. **Effort: S**
 - **Evidence:** [Do Not Disturb list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_extras/007-dnd-list-end.jpg)
+- **Fixed in `ca8b4d4`:** auto-rotate opens the page for its own permission and toggles once allowed. GlassCanvas is now on the Do Not Disturb access list. Evidence: [list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-18/phone36/extras/005-dnd-list.jpg)
 
 #### F11. Deleting is instant, with no undo
 - Applies to presets (`ui/editor/PresetsPopup.kt:84`) and notes (`ui/sheets/NotesSheetActivity.kt:215`).
 - **Seen on:** presets on API 36 (two runs), notes on API 33, 36 and 37. Confirmed.
 - **Fix:** offer Undo. **Effort: S**
 - **Evidence:** [preset](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/presets/009-after-delete.jpg), [note](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/sheets/047-note-deleted.jpg)
+- **Fixed in `23c44b1`:** deleted presets and notes come back exactly as they were. Undo is offered for 8 seconds for presets and 10 for notes. Four device setups plus the release build. Evidence: [preset](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-15/phone36/fixp2/011-deleted.jpg)
 
 #### F12. One slider drag uses most of the undo history
 - **Result:** a single opacity drag took 19 to 21 undos to reverse. The limit is 25.
@@ -147,6 +152,7 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Cause:** every slider movement saves an undo step (`ui/editor/EditorViewModel.kt:265`).
 - **Fix:** record one step per drag. **Effort: S**
 - **Evidence:** [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/editor/results.json)
+- **Fixed in `afdf15f`:** one drag now takes one undo. API 36. Evidence: [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-15/phone36/editor/results.json)
 
 #### F13. Large text breaks layouts
 - **Result:** at 200% text, "Close" becomes a vertical column of letters, calendar dates are cut off, and button labels split mid-word. On the small phone, stats labels overlap their bars even at normal size.
@@ -154,29 +160,34 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Cause:** fixed-width rows, a fixed calendar cell height, and a 12 dp minimum stats row that is smaller than its content (`engine/ModuleContentRenderer.kt`, `drawSystemStats`).
 - **Fix:** let headers wrap, let cells grow, hide stats that do not fit. **Effort: M**
 - **Evidence:** [sheet header](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/078-font20-Notifications.jpg), [calendar](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/083-font20-ClockDetail.jpg), [small phone stats](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/small33/ux/014-dark-home.jpg)
+- **Fixed in `faaa6b3`, `c3529fd`:** screenshots at 200% text were read by eye on the phone and small phone. Labels stay whole, calendar days fit, and the stats card drops its last rows when there is no room. Evidence: [theme editor](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-16/small33/fixp2/044-f20-edit-Theme.jpg)
 
 #### F14. Colour swatches are invisible to screen readers
 - **Result:** colour swatches have no spoken label and are 34 to 38 dp wide, below the recommended 48 dp. On the phone, 151 of 1,327 tappable items sampled across all screens had no label.
 - **Cause:** no content description in `ui/editor/ColorHuePickerSection.kt:94`.
 - **Fix:** name each colour and widen the touch area. **Effort: S**
 - **Evidence:** [item list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/targets.json)
+- **Fixed in `7db2b0c`:** every colour in the theme editor has its own name and a 48 dp touch area. TalkBack itself has not been tried. Evidence: [item list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-16/phone36/fixp2/swatches.txt)
 
 #### F15. Foldables: borrowed cards cannot be edited
 - **Result:** when only one screen has a layout, the wallpaper adapts it to the other. The editor draws those cards without edit buttons and covers them with "Tap the tool button to add a module".
 - **Seen on:** foldable, two runs. Confirmed.
 - **Fix:** offer "Copy this layout here". **Effort: M**
 - **Evidence:** [editor](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/fold36/fold/016-projected-editor.jpg)
+- **Fixed in `902ce23`, `868b017`:** "Copy this layout here" makes an editable copy for the current screen. Evidence: [before](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-16/fold36/fold/018-projected-editor.jpg), [after](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-16/fold36/fold/019-copied.jpg)
 
 #### F16. Three of the four built-in presets overlap
 - **Result:** cards run 3 to 6% of the screen height into the dock in One UI Glass, Aurora HUD and Fold Pro Bento. One UI Glass is the default.
 - **Cause:** positions in `domain/template/BuiltInTemplates.kt`. Confirmed.
 - **Fix:** adjust positions and add a unit test for overlaps. **Effort: S**
 - **Evidence:** [default preset](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/wallpaper/004-default-on-home.jpg)
+- **Fixed in `48a54a5`:** no overlaps on any of four device setups, and a unit test keeps it that way. **Only new installs get the corrected layouts.** Existing presets are left as they are. Evidence: [default preset](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-15/phone36/fixp2/001-built-in.jpg)
 
 #### F17. Web Shortcuts cannot be added
 - The card type works in presets but is missing from the add list in `ui/editor/AddModulePopup.kt:73`. Confirmed.
 - **Fix:** add it. **Effort: S**
 - **Evidence:** [add list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/editor/031-add-card-WEB_SHORTCUTS-end.jpg)
+- **Fixed in `08210f9`:** it is in the add list and is saved. Four device setups plus the release build. Evidence: [card](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-16/phone36/fixp2/015-web-shortcuts.jpg)
 
 #### F18. Extreme input crashes the app
 - **Preset file with 4,000 nested folders:** crashes on import, API 36 debug and release. Existing presets survive. Confirmed.
@@ -184,17 +195,20 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 - **Cause:** unlimited recursion in the preset reader and in `data/telemetry/GlobalSearchEngine.kt:394`.
 - **Fix:** cap nesting depth in both. **Effort: S**
 - **Evidence:** [import](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/presets/results.json), [search](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone33/confirm/results.json)
+- **Fixed in `ac5f6d7`:** 4,000 nested folders are refused with a message, and 10,000 brackets no longer close search, including on API 33. Evidence: [import](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-15/phone36/presets/results.json), [search](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-15/phone33/fixp2/results.json)
 
 #### F19. You can build a preset that cannot be re-imported
 - The editor saves a 65th card, but import rejects more than 64 (`data/preset/PresetJsonCodec.kt:15`). API 33 and 36. Confirmed.
 - **Fix:** apply the same limit when adding. **Effort: S**
 - **Evidence:** [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone33/confirm/results.json)
+- **Fixed in `d703855`, `a528996`:** the 65th card is refused with a reason. Four device setups plus the release build. Evidence: [message](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-16/phone36/fixp2/016-full.jpg)
 
 #### F20. Clear-sky live weather works hard for no visible change
 - **Result:** no movement detected in two runs, yet it redraws as often as other animated backgrounds and uses about half a processor core on the emulator.
 - **Cause:** the clear-day effect changes only a faint ray pattern (`engine/AgslShaders.kt:134`).
 - **Fix:** draw it at a very low rate, or make the movement visible. **Effort: S**
 - **Evidence:** [measurements](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_perfmatrix/results.json)
+- **Fixed in `2cb45a6`:** a clear day is drawn about 3.5 times a second. On the small phone it uses 27% of a core. Taps still open cards at once, and other weather keeps its full rate. Evidence: [measurements](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-17/small33/fixp2/results.json)
 
 ### P3
 
@@ -306,7 +320,9 @@ Results on `main`, before the fixes.
 6. Heat after 30 minutes on the home screen.
 7. Shizuku with its real app, now that F7 is fixed.
 8. Moving to a second phone, now that F1 is fixed.
+9. Auto-rotate and Do Not Disturb from the dock, granting access when asked.
+10. TalkBack in the theme editor, now that F14 is fixed.
 
 ## Running this again
 
-Edit `audit/run.json` to choose suites and devices, then push. The workflow is [`emulator-audit.yml`](../.github/workflows/emulator-audit.yml) and the tests are in [`audit/driver`](driver).
+Edit `audit/run.json` to choose suites and devices, then push. `compare_with` can name an older commit to build beside the current one, for the `abstart` and `abboot` suites. The workflow is [`emulator-audit.yml`](../.github/workflows/emulator-audit.yml) and the tests are in [`audit/driver`](driver).
