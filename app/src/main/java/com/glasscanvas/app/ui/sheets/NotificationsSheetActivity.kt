@@ -159,10 +159,11 @@ private fun NotificationGroupsList(
                         text = "${group.appLabel} (${group.count})",
                         color = sheetInk(),
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { onDismissGroup(group) }) {
-                        Text(text = "Clear", color = sheetTone(Color(0xFFF87171)), fontSize = 12.sp)
+                        Text(text = "Clear", color = sheetTone(Color(0xFFF87171)), fontSize = 12.sp, softWrap = false)
                     }
                 }
 

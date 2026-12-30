@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -94,7 +95,11 @@ fun ThemePopup(
             )
 
             Text(text = "Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 CardStyle.entries.forEach { style ->
                     val selected = theme.cardStyle == style
                     val label = when (style) {
@@ -112,7 +117,7 @@ fun ThemePopup(
                             .clickable { onUpdateTheme { it.copy(cardStyle = style) } }
                             .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text(text = label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium, softWrap = false)
                     }
                 }
             }
@@ -151,7 +156,11 @@ fun ThemePopup(
             )
 
             Text(text = "Font Family", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 FontFamilyChoice.entries.forEach { choice ->
                     val selected = theme.fontFamily == choice
                     Box(
@@ -161,15 +170,19 @@ fun ThemePopup(
                             .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
                             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             .clickable { onUpdateTheme { it.copy(fontFamily = choice) } }
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = choice.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(text = choice.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, softWrap = false)
                     }
                 }
             }
 
             Text(text = "Text Alignment", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 TextAlignChoice.entries.forEach { align ->
                     val selected = theme.textAlign == align
                     Box(
@@ -179,9 +192,9 @@ fun ThemePopup(
                             .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
                             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             .clickable { onUpdateTheme { it.copy(textAlign = align) } }
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = align.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(text = align.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, softWrap = false)
                     }
                 }
             }

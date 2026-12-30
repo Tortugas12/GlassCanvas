@@ -139,7 +139,11 @@ internal fun ModuleContentTab(
                 )
                 Text("Icon Style", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 val activeStyle = module.config.resolvedWeatherIconStyle()
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     WeatherIconStyle.entries.forEach { style ->
                         ActionChip(
                             label = style.displayName,
@@ -173,7 +177,11 @@ internal fun ModuleContentTab(
             ModuleType.SYSTEM_STATS, ModuleType.BATTERY_CARD -> {
                 if (module.type == ModuleType.SYSTEM_STATS) {
                     Text("Display Style", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         StatsDisplayStyle.entries.forEach { style ->
                             ActionChip(
                                 label = style.displayName,
@@ -247,7 +255,11 @@ internal fun ModuleThemeTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             CardStyle.entries.forEach { style ->
                 ActionChip(style.name.substringBefore('_'), Modifier.weight(1f), selected = activeStyle == style) {
                     onMutate { it.copy(styleOverride = it.styleOverride.copy(customCardStyle = style)) }
@@ -282,7 +294,11 @@ internal fun ModuleThemeTab(
             onMutate { it.copy(hideOnLockScreen = v) }
         }
         Text("Layout Actions", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             ActionChip("Forward", Modifier.weight(1f)) { onShiftZOrder(true) }
             ActionChip("Back", Modifier.weight(1f)) { onShiftZOrder(false) }
             ActionChip(if (module.locked) "Unlock" else "Lock", Modifier.weight(1f)) {
@@ -328,7 +344,11 @@ internal fun ModuleTextTab(
             modifier = Modifier.fillMaxWidth()
         )
         Text("Font Family", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             FontFamilyChoice.entries.forEach { choice ->
                 ActionChip(choice.displayName, Modifier.weight(1f), selected = activeFont == choice) {
                     onMutate { it.copy(styleOverride = it.styleOverride.copy(customFontFamily = choice)) }
@@ -342,7 +362,11 @@ internal fun ModuleTextTab(
             valueRange = 0.75f..1.40f
         )
         Text("Text Alignment", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             TextAlignChoice.entries.forEach { align ->
                 ActionChip(align.displayName, Modifier.weight(1f), selected = activeAlign == align) {
                     onMutate { it.copy(styleOverride = it.styleOverride.copy(textAlign = align)) }
@@ -377,7 +401,7 @@ private fun ActionChip(label: String, modifier: Modifier = Modifier, selected: B
             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 7.dp, horizontal = 4.dp)
-    ) { Text(text = label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(text = label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium, softWrap = false) }
 }
 
 @Composable

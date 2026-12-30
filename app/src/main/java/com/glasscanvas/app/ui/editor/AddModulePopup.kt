@@ -70,9 +70,15 @@ fun GlassPopupContainer(
                 .fillMaxWidth()
                 .padding(bottom = 8.dp)
         ) {
-            Text(text = title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
             TextButton(onClick = onDismiss) {
-                Text(text = "Done", color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold)
+                Text(text = "Done", color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold, softWrap = false)
             }
         }
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -152,7 +158,13 @@ fun AddModulePopup(
                         .clickable { onAddModule(type) }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Text(text = label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text(text = "+", color = Color(0xFF7DD3FC), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }

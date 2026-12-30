@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -179,7 +180,8 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                                 "No city selected"
                             },
                             color = sheetInk(0xCC / 255f),
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { showLocationPicker = !showLocationPicker }) {
                             Text(
@@ -283,8 +285,8 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                         }
 
                         snap.daily.take(5).forEach { day ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                itemVerticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()

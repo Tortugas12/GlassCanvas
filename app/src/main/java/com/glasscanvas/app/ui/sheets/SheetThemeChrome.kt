@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -211,8 +212,9 @@ fun TranslucentSheetScaffold(
                     )
                     .padding(16.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                // Wraps the buttons onto their own line when large text leaves no room beside the title.
+                FlowRow(
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -230,12 +232,13 @@ fun TranslucentSheetScaffold(
                                 Text(
                                     text = headerActionLabel,
                                     color = accentColor,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    softWrap = false
                                 )
                             }
                         }
                         TextButton(onClick = triggerDismiss) {
-                            Text(text = "Close", color = closeTextColor)
+                            Text(text = "Close", color = closeTextColor, softWrap = false)
                         }
                     }
                 }

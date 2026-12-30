@@ -45,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,6 +104,9 @@ object ClockDetailFormatter {
         )
     }
 }
+
+/** Room a day number needs, in text units so the circle grows with the text. */
+private val DAY_CIRCLE_TEXT_SIZE = 22.sp
 
 class ClockDetailSheetActivity : ComponentActivity() {
     private val app: GlassCanvasApp by lazy { application as GlassCanvasApp }
@@ -331,6 +337,9 @@ class ClockDetailSheetActivity : ComponentActivity() {
         val daysInMonth = displayedMonth.lengthOfMonth()
         val totalCells = ((firstDayOffset + daysInMonth + 6) / 7) * 7
         val weekdays = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        val density = LocalDensity.current
+        val weekdayLetters = if (density.fontScale > 1.3f) 1 else 3
+        val dayCircleSize = maxOf(28.dp, with(density) { DAY_CIRCLE_TEXT_SIZE.toDp() })
 
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -350,17 +359,20 @@ class ClockDetailSheetActivity : ComponentActivity() {
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = monthLabel,
+                        modifier = Modifier.weight(1f, fill = false),
+                        textAlign = TextAlign.Center,
                         color = sheetInk(),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     if (displayedMonth != YearMonth.from(today)) {
                         TextButton(onClick = onResetToday) {
-                            Text("Today", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Today", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, softWrap = false)
                         }
                     }
                 }
@@ -372,12 +384,14 @@ class ClockDetailSheetActivity : ComponentActivity() {
             Row(modifier = Modifier.fillMaxWidth()) {
                 weekdays.forEach { day ->
                     Text(
-                        text = day,
+                        text = day.take(weekdayLetters),
                         color = sheetInk(0x99 / 255f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { contentDescription = day }
                     )
                 }
             }
@@ -415,7 +429,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(28.dp)
+                                            .size(dayCircleSize)
                                             .then(
                                                 when {
                                                     isToday -> Modifier.background(accentColor, CircleShape)
