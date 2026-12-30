@@ -189,14 +189,16 @@ internal fun ModuleContentTab(
                 ModuleToggleRow("Show Wattage", module.config.showBatteryWattage) { v ->
                     onMutate { it.copy(config = it.config.copy(showBatteryWattage = v)) }
                 }
-                ModuleToggleRow("Show RAM", module.config.showRam) { v ->
-                    onMutate { it.copy(config = it.config.copy(showRam = v)) }
-                }
-                ModuleToggleRow("Show Storage", module.config.showStorage) { v ->
-                    onMutate { it.copy(config = it.config.copy(showStorage = v)) }
-                }
-                ModuleToggleRow("Show Thermal", module.config.showThermal) { v ->
-                    onMutate { it.copy(config = it.config.copy(showThermal = v)) }
+                if (module.type == ModuleType.SYSTEM_STATS) {
+                    ModuleToggleRow("Show RAM", module.config.showRam) { v ->
+                        onMutate { it.copy(config = it.config.copy(showRam = v)) }
+                    }
+                    ModuleToggleRow("Show Storage", module.config.showStorage) { v ->
+                        onMutate { it.copy(config = it.config.copy(showStorage = v)) }
+                    }
+                    ModuleToggleRow("Show Thermal", module.config.showThermal) { v ->
+                        onMutate { it.copy(config = it.config.copy(showThermal = v)) }
+                    }
                 }
             }
             ModuleType.GLOBAL_SEARCH -> {
