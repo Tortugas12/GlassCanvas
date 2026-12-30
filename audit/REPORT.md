@@ -1,0 +1,293 @@
+# GlassCanvas audit
+
+**App code tested:** `9b72bad` (`main`), debug and minified release builds
+**Dates:** 29–30 December 2026
+**Devices:** GitHub-hosted emulators only (Pixel-style launcher, software-rendered graphics)
+**Evidence:** [`audit-evidence`](https://github.com/Tortugas12/GlassCanvas/tree/audit-evidence), one folder per run. Findings cite runs 6 to 9.
+
+## Verdict
+
+The core is solid. The wallpaper draws correctly on every device tested, survives folding, reboots and heavy random input, does not grow in memory, and stops drawing when hidden. All 10 pop-up sheets and all 22 dock actions open something useful.
+
+It is not ready for a wide release. Several headline features fail in normal use: the media card does not notice music, Launcher Guard blocks every tap on the home screen tested, one built-in preset has unreadable pop-ups, and notes do not survive moving to a new phone. Most of these look like small fixes.
+
+| Area | Rating | Why |
+|---|---|---|
+| Performance | Good, relative numbers only | Zero frames while hidden. Memory flat. Glass blur is the main cost. |
+| UI/UX | Needs work | Unreadable light theme, tool menu running off screen, little protection against losing work |
+| Features | Needs work | Most work. Media card, Launcher Guard, Shizuku and notes backup do not. |
+| Stability | Good | Crashes only on a full disk or absurd input. One startup freeze is unresolved. |
+
+## Fix these first
+
+1. **F2 and F3** (media card, Launcher Guard): broken features with probable fixes of a few lines.
+2. **F1** (notes backup): a small rules change. Every phone move until then loses notes.
+3. **F4 and F5** (light theme, tool menu): the first things a new user can trip over.
+4. **F6** (lost note drafts) and **F7** (Shizuku).
+5. **F8** (full disk), then P2 in order.
+
+## Findings
+
+**Severity:** P0 data loss in ordinary use · P1 a main feature is broken, or work is lost · P2 clear defect with a workaround, or rare trigger · P3 polish.
+Crashes that need an extreme condition are ranked below P0 because few users will meet them.
+
+**Effort:** S under half a day · M one to two days. These are estimates, and suggested fixes have not been tried.
+
+"Confirmed" means seen on at least two clean emulators. Paths are relative to `app/src/main/java/com/glasscanvas/app/` unless they start with `app/`.
+
+### P0
+
+#### F1. Notes are lost when moving to a new phone
+- **Steps:** save a note and a layout, back up, uninstall, reinstall, restore.
+- **Result:** the layout returns, the note does not.
+- **Seen on:** phone API 36 (debug, release) and API 33. Confirmed.
+- **Cause:** `app/src/main/res/xml/data_extraction_rules.xml` includes only `sharedpref` and `database`. Notes are DataStore files, stored under `files/`. App settings, search history and battery history use the same storage, so they are probably lost too; only notes were checked.
+- **Fix:** include the DataStore files in both sections. **Effort: S**
+- **Evidence:** [before](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_extras/001-before.jpg), [after](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_extras/003-notes-after.jpg)
+
+### P1
+
+#### F2. The media card says "No Active Media" while music is playing
+- **Steps:** allow notification access, play music, look at the media card.
+- **Result:** the card stays empty after the app starts, after switching apps, and when music starts later. Opening the media sheet once corrects it. After that, track changes and all three buttons work.
+- **Seen on:** API 33 and 36, debug and release. The empty card also appears on API 37 and the small phone. Confirmed.
+- **Likely cause:** `data/telemetry/TelemetryHub.kt:66` starts the media controller on a background thread with no Looper, and `data/telemetry/MediaSessionController.kt` registers its listeners there without a Handler. `runCatching` hides any error. Not proven by a trace.
+- **Fix:** pass a main-thread Handler when registering both the session listener and the controller callback, and log failures. **Effort: S**
+- **Evidence:** [card while playing](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_confirm/004-region.jpg), [after opening the sheet](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_confirm/011-region.jpg)
+
+#### F3. Launcher Guard blocks every tap
+- **Steps:** turn on the guard's accessibility service, go home, tap a card.
+- **Result:** 0 of 5 taps work, on a resting home screen, after closing the app drawer and after returning from an app. Turning it off restores all taps.
+- **Seen on:** API 33 and 36, debug and release. Confirmed.
+- **Cause:** proven from a memory dump. The guard believes the home app is `com.android.settings`, so it reports the real launcher as an "App overlay". The manifest's `<queries>` has no entry for the HOME category, so Android hides the launcher from the app and returns Settings' fallback home (`engine/GlassLauncherGuardService.kt`, `resolveHomePackage`).
+- **Fix:** add an intent with `ACTION_MAIN` and `CATEGORY_HOME` to `<queries>`. Also treat a Settings result as "unknown" and allow taps. **Effort: S**
+- **Not known:** whether Samsung One UI is affected. It is the guard's main audience, so test it first.
+- **Evidence:** [recorded state](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/results.json)
+
+#### F4. Pop-ups are unreadable in light themes
+- **Steps:** choose the built-in preset "Minimal Frosted" or the theme pack "Solar Glass (Light)", then open any sheet.
+- **Result:** white text on a near-white panel.
+- **Seen on:** API 33, 36 and tablet layouts. The preset was checked through the real menu. Confirmed.
+- **Cause:** `ui/sheets/SheetThemeChrome.kt:106` switches the panel to light, but the sheets hard-code `Color.White` text (for example `ClockDetailSheetActivity.kt:216`).
+- **Fix:** take sheet text colours from the theme. **Effort: M**
+- **Evidence:** [calendar](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/012-light-ClockDetail.jpg), [stats](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/013-light-SystemStats.jpg)
+
+#### F5. The tool menu opens off the bottom of the screen
+- **Steps:** open the editor and tap the tool button where it starts.
+- **Result:** only Close and Cards are visible. You must close it and drag the button to the top to reach Apply. In phone landscape, and on a small phone with text at 200%, Apply is unreachable from any position.
+- **Seen on:** API 36 phone, small phone, foldable. Confirmed.
+- **Cause:** `ui/editor/FloatingToolPill.kt` limits the menu's position using the 52 dp button height, not the open menu's height, and the menu does not scroll.
+- **Fix:** clamp by the measured height and make the menu scroll. **Effort: S**
+- **Evidence:** [default position](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/editor/054-pill-default-expanded.jpg), [landscape](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/110-land-pill.jpg), [small phone, 200% text](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/small33/ux/068-font20-pill.jpg)
+
+#### F6. Unsaved notes are thrown away
+- **Steps:** type a note, then press Home or tap outside the sheet.
+- **Result:** the text is gone with no warning. Rotation is safe.
+- **Seen on:** API 33, 36 and 37. Confirmed.
+- **Cause:** the draft lives only in the screen (`ui/sheets/NotesSheetActivity.kt:75-79`), which closes when you leave it.
+- **Fix:** save drafts automatically. **Effort: S**
+- **Evidence:** [after Home](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/sheets/042-notes-after-home.jpg), [after tapping outside](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/sheets/044-notes-outside.jpg)
+
+#### F7. Shizuku can never connect
+- **Result:** the provider that Shizuku delivers its connection to does not exist in the installed app.
+- **Seen on:** API 33 and 36, debug and release. Confirmed. The real Shizuku app was not installed, so the full hand-off was not tried.
+- **Cause:** `AndroidManifest.xml` does not declare `rikka.shizuku.ShizukuProvider`, and the libraries do not add it.
+- **Fix:** declare the provider as Shizuku's documentation describes, then test with Shizuku running. **Effort: S**
+- **Evidence:** [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_extras/results.json)
+
+### P2
+
+#### F8. A full disk crashes the app and removes the wallpaper
+- **Result:** saving an edit crashes the app, it crashes again on restart, and Android goes back to the stock wallpaper. The layout is intact once space is freed.
+- **Seen on:** API 33 and 36, debug and release. Confirmed.
+- **Cause:** database errors from `data/preset/PresetRepository.kt` are not caught.
+- **Fix:** catch them, keep the last layout in memory, and tell the user. **Effort: M**
+- **Evidence:** [home screen afterwards](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_confirm/022-home-after.jpg)
+
+#### F9. Weather does not recover from an outage
+- **Result:** after a restart offline the forecast is gone, although `docs/integrations/open-meteo-weather.md` promises a saved copy. When the network returns, the error stays for at least 5 minutes until you tap Refresh. The error shows raw technical text.
+- **Seen on:** API 33, 36 and 37. Confirmed.
+- **Cause:** `data/telemetry/WeatherRepository.kt` caches in memory only and has no retry when the network returns.
+- **Fix:** store the last forecast, retry on reconnect, use plain wording. **Effort: M**
+- **Evidence:** [sheet after 5 minutes](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-9/phone36/guardwhy/009-sheet.jpg)
+
+#### F10. Auto-rotate and Do Not Disturb cannot get their permissions
+- **Result:** auto-rotate opens Settings and never toggles. Do Not Disturb sends you to a list that does not contain GlassCanvas. It does toggle once access is forced from a computer.
+- **Seen on:** API 33 and 36. Confirmed.
+- **Cause:** `WRITE_SETTINGS` and `ACCESS_NOTIFICATION_POLICY` are missing from the manifest (`data/telemetry/DockUtilityExecutor.kt:181`, `:208`).
+- **Fix:** declare both and send users to the right grant screens. **Effort: S**
+- **Evidence:** [Do Not Disturb list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_extras/007-dnd-list-end.jpg)
+
+#### F11. Deleting is instant, with no undo
+- Applies to presets (`ui/editor/PresetsPopup.kt:84`) and notes (`ui/sheets/NotesSheetActivity.kt:215`).
+- **Seen on:** presets on API 36 (two runs), notes on API 33, 36 and 37. Confirmed.
+- **Fix:** offer Undo. **Effort: S**
+- **Evidence:** [preset](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/presets/009-after-delete.jpg), [note](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/sheets/047-note-deleted.jpg)
+
+#### F12. One slider drag uses most of the undo history
+- **Result:** a single opacity drag took 19 to 21 undos to reverse. The limit is 25.
+- **Seen on:** API 36, two runs. Confirmed.
+- **Cause:** every slider movement saves an undo step (`ui/editor/EditorViewModel.kt:265`).
+- **Fix:** record one step per drag. **Effort: S**
+- **Evidence:** [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/editor/results.json)
+
+#### F13. Large text breaks layouts
+- **Result:** at 200% text, "Close" becomes a vertical column of letters, calendar dates are cut off, and button labels split mid-word. On the small phone, stats labels overlap their bars even at normal size.
+- **Seen on:** phone and small phone, one run each.
+- **Cause:** fixed-width rows, a fixed calendar cell height, and a 12 dp minimum stats row that is smaller than its content (`engine/ModuleContentRenderer.kt`, `drawSystemStats`).
+- **Fix:** let headers wrap, let cells grow, hide stats that do not fit. **Effort: M**
+- **Evidence:** [sheet header](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/078-font20-Notifications.jpg), [calendar](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/083-font20-ClockDetail.jpg), [small phone stats](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/small33/ux/014-dark-home.jpg)
+
+#### F14. Colour swatches are invisible to screen readers
+- **Result:** colour swatches have no spoken label and are 34 to 38 dp wide, below the recommended 48 dp. On the phone, 151 of 1,327 tappable items sampled across all screens had no label.
+- **Cause:** no content description in `ui/editor/ColorHuePickerSection.kt:94`.
+- **Fix:** name each colour and widen the touch area. **Effort: S**
+- **Evidence:** [item list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/ux/targets.json)
+
+#### F15. Foldables: borrowed cards cannot be edited
+- **Result:** when only one screen has a layout, the wallpaper adapts it to the other. The editor draws those cards without edit buttons and covers them with "Tap the tool button to add a module".
+- **Seen on:** foldable, two runs. Confirmed.
+- **Fix:** offer "Copy this layout here". **Effort: M**
+- **Evidence:** [editor](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/fold36/fold/016-projected-editor.jpg)
+
+#### F16. Three of the four built-in presets overlap
+- **Result:** cards run 3 to 6% of the screen height into the dock in One UI Glass, Aurora HUD and Fold Pro Bento. One UI Glass is the default.
+- **Cause:** positions in `domain/template/BuiltInTemplates.kt`. Confirmed.
+- **Fix:** adjust positions and add a unit test for overlaps. **Effort: S**
+- **Evidence:** [default preset](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/wallpaper/004-default-on-home.jpg)
+
+#### F17. Web Shortcuts cannot be added
+- The card type works in presets but is missing from the add list in `ui/editor/AddModulePopup.kt:73`. Confirmed.
+- **Fix:** add it. **Effort: S**
+- **Evidence:** [add list](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/editor/031-add-card-WEB_SHORTCUTS-end.jpg)
+
+#### F18. Extreme input crashes the app
+- **Preset file with 4,000 nested folders:** crashes on import, API 36 debug and release. Existing presets survive. Confirmed.
+- **Search with 10,000 opening brackets:** crashes on API 33 and 37, not on 36. 2,000 brackets were fine.
+- **Cause:** unlimited recursion in the preset reader and in `data/telemetry/GlobalSearchEngine.kt:394`.
+- **Fix:** cap nesting depth in both. **Effort: S**
+- **Evidence:** [import](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-7/phone36/presets/results.json), [search](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone33/confirm/results.json)
+
+#### F19. You can build a preset that cannot be re-imported
+- The editor saves a 65th card, but import rejects more than 64 (`data/preset/PresetJsonCodec.kt:15`). API 33 and 36. Confirmed.
+- **Fix:** apply the same limit when adding. **Effort: S**
+- **Evidence:** [results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone33/confirm/results.json)
+
+#### F20. Clear-sky live weather works hard for no visible change
+- **Result:** no movement detected in two runs, yet it redraws as often as other animated backgrounds and uses about half a processor core on the emulator.
+- **Cause:** the clear-day effect changes only a faint ray pattern (`engine/AgslShaders.kt:134`).
+- **Fix:** draw it at a very low rate, or make the movement visible. **Effort: S**
+- **Evidence:** [measurements](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_perfmatrix/results.json)
+
+### P3
+
+| # | Finding | Suggested fix | Effort |
+|---|---|---|---|
+| F21 | City search while offline says "No matching cities" | Say there is no connection | S |
+| F22 | The 32 dp grid option is cut off when the menu is on the right | Wrap the row | S |
+| F23 | The editor briefly shows the default layout before yours loads | Wait for the saved layout | S |
+| F24 | Tapping a shortcut to a removed app does nothing | Show a message | S |
+| F25 | Calculator does not understand `2^10`, `2(3)` or `1,000+1` | Support them | S |
+| F26 | Stacked cards hide the lower card's edit button | Offset the buttons | S |
+| F27 | Copies pile up as "Copy Copy Copy" | Number them | S |
+| F28 | Battery card shows RAM, storage and thermal switches that do nothing (from code) | Remove them | S |
+| F29 | Black background with a stats card redraws twice a minute, so "0 fps idle" is not exact | Reword the claim | S |
+| F30 | No reduced animation in battery saver | Lower the frame rate | S |
+| F31 | A 108-megapixel photo stalled the editor (63 and 117 frames skipped in two runs) | Decode off the main thread | S |
+| F32 | Purple controls clash with the cyan accent | Use the accent colour | S |
+
+## Unresolved: startup freeze
+
+"GlassCanvas isn't responding" appeared at the first launch in 4 of 35 jobs in runs 7 and 8, including one release build that stayed stuck through several checks. A further 15 first launches in a row were clean.
+
+Both traces examined show the app waiting for the graphics system to finish drawing. The emulator draws on the processor and was heavily loaded, so this is probably not an app bug, but that is not proven. **Check cold starts on a real mid-range phone before release.**
+
+## Performance
+
+Release build. **These numbers compare modes with each other. They are not real-phone frame rates or battery figures.**
+
+### Backgrounds
+Median frames per second, with processor use as a share of one core. Five samples each.
+
+| Background | No cards | 6 cards, blur | 6 cards, no blur | 20 cards, blur | 20 cards, no blur |
+|---|---|---|---|---|---|
+| Liquid Glass | 10.8 (46%) | 4.3 (63%) | 8.7 (52%) | 3.8 (74%) | 8 (60%) |
+| Mesh Gradient | 10.2 (46%) | 4.3 (63%) | 8 (52%) | 3.7 (76%) | 7.3 (59%) |
+| Cyber Topo | 9.8 (46%) | 4.2 (62%) | 7.8 (53%) | 3.5 (74%) | 7.3 (60%) |
+| Live weather, clear | 9.3 (50%) | 4 (65%) | 7.5 (54%) | 3.5 (75%) | 7.2 (60%) |
+| Aurora | 8.8 (21%) | 4.5 (61%) | 8.8 (47%) | 3.7 (72%) | 8 (55%) |
+| Silk Ribbons | 8.7 (48%) | 3.8 (64%) | 7.5 (53%) | 3.2 (69%) | 6.8 (57%) |
+| Prism Caustics | 7.7 (49%) | 3.5 (63%) | 6.5 (55%) | 3 (72%) | 6.3 (60%) |
+| Black | 0 (0%) | 0 (0%) | 0 (0%) | 0 (0%) | 0 (0%) |
+| Solid colour | 0 (0%) | 0 (0%) | 0 (0%) | 0 (0%) | 0 (0%) |
+| Photo | 0 (0%) | 0 (0%) | 0 (1%) | 0 (0%) | 0 (0%) |
+
+- **Blur is the largest cost.** With six cards it roughly halves the frame rate on every animated background.
+- **More cards cost less than blur.** Going from 6 to 20 cards takes off about a sixth.
+- **Still backgrounds are almost free.**
+- Spread for every sample is in the [raw results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-8/phone36/rel_perfmatrix/results.json).
+
+### Other measurements
+
+| Measure | Result |
+|---|---|
+| Editor cold start, median of 6 | 1.9 s and 1.8 s (two runs) |
+| Editor warm start, median of 6 | 3.6 s and 2.5 s. Slower than cold, which is unexpected and worth a look on a real phone. |
+| Sheet opening, medians | 0.8 to 1.4 s |
+| Wallpaper hidden behind an app, 30 s | 0 frames |
+| Screen off, 30 s | 0 frames |
+| Editor left in background, 30 s | 0.15 to 0.28 s of processor time, small but above the near-zero baseline |
+| Memory drift in soak, about 17 minutes per background | 0.7 MB or less |
+| 280 sheet openings | No activity left in memory, at most 8 more file handles |
+| Release download size | 3.7 MB |
+
+One earlier run showed file handles rising from 160 to 471 over 200 openings. Three clean repeats did not, so it is not listed as a leak.
+
+## Coverage
+
+✅ passed · ⚠️ works with the findings listed · ❌ broken · – not run
+
+| Area | Phone 36 | Phone 33 | Phone 37 | Fold 36 | Tablet 36 | Small 33 | Findings |
+|---|---|---|---|---|---|---|---|
+| Launch, apply, 10 backgrounds | ⚠️ | ✅ | ✅ | ⚠️ | ✅ | ✅ | F20, startup freeze |
+| All 11 cards open their sheet | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Editor menus, edit and save | ⚠️ | ✅ | ✅ | ⚠️ | ✅ | ⚠️ | F5 |
+| Drag, 8-way resize, snapping, undo, layers, lock | ⚠️ | – | – | – | – | – | F12, F22, F26 |
+| Theme packs, card styles, fonts, photo | ⚠️ | – | – | – | – | – | F4, F31 |
+| Presets, export and import | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | F11, F16, F18, F19 |
+| Sheets in depth, with overload and denied permissions | ⚠️ | ⚠️ | ⚠️ | – | – | – | F6, F9, F11, F18, F25 |
+| Dock: 22 actions, 5 item types, nested folders, bad links | ⚠️ | – | – | – | – | – | F10, F24 |
+| Media card | ❌ | ❌ | ❌ | – | – | ❌ | F2 |
+| Launcher Guard on | ❌ | ❌ | – | – | – | – | F3 |
+| Taps with guard off: drawer, shade, swipe, long press | ✅ | – | – | – | – | – | |
+| Fold and unfold, 200 cycles | – | – | – | ⚠️ | – | – | F15 |
+| Backup and restore | ❌ | ❌ | – | – | – | – | F1 |
+| Large text, right-to-left, landscape, light theme | ⚠️ | – | – | – | ⚠️ | ⚠️ | F4, F5, F13, F14 |
+| Reboot, low memory, languages, time zone | ✅ | – | – | – | – | – | |
+
+**Existing checks:** all 127 unit tests pass and lint reports no errors or warnings.
+
+**Random input:** 5,000 events in the editor and 10,000 across the sheets, with no GlassCanvas crash. Android's own permission screen crashed once during the editor run. Smaller than the 70,000 planned, because the emulator was too slow. The soak was also shortened, from 60 to about 17 minutes per background.
+
+**Handled safely:** 64 cards, 300 notifications, 5,000 files, 300 rapid taps, 100 app switches, 20 network drops, 10 malformed preset files and 6 hostile links.
+
+### Not tested, or inconclusive
+- **100 rapid preset switches:** blocked by a test-script problem.
+- **Opening a calendar event:** the Calendar app opens, but on one device it said the event was not found. The test events may be the reason.
+- **Shizuku with the real app running**, and TalkBack in use.
+- **Live weather** other than clear sky.
+
+## Check on a real phone
+
+1. Launcher Guard on Samsung One UI: resting home, app drawer, folders, Finder, Edge Panel.
+2. Ten cold starts after a fresh install, watching for a freeze.
+3. Smoothness with six blurred cards, and battery use over a day for Liquid Glass against black.
+4. Media card with Spotify or YouTube Music, after a reboot.
+5. Fold and unfold on a real hinge.
+6. Heat after 30 minutes on the home screen.
+7. Shizuku, once F7 is fixed.
+8. Moving to a second phone, once F1 is fixed.
+
+## Running this again
+
+Edit `audit/run.json` to choose suites and devices, then push. The workflow is [`emulator-audit.yml`](../.github/workflows/emulator-audit.yml) and the tests are in [`audit/driver`](driver).
