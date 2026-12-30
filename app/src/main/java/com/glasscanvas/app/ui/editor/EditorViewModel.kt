@@ -20,6 +20,8 @@ import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.domain.model.ThemeConfig
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,10 @@ class EditorViewModel(
 
     private val undoStack = ArrayDeque<PresetConfig>()
     private val redoStack = ArrayDeque<PresetConfig>()
+    private var editGroup = EditGroup.NONE
+    private var editGroupSettleJob: Job? = null
+    private var hasGroupUndoStep = false
+    private var unsavedGroupPreset: PresetConfig? = null
     private var preGesturePreset: PresetConfig? = null
     private var rawGestureRect: CanvasRect? = null
     private var sourcesObserved = false
@@ -276,6 +282,39 @@ class EditorViewModel(
         }
     }
 
+    /**
+     * Starts grouping: until the finger lifts, every change counts as one undo step and is saved
+     * once. Without this a single slider drag fills the whole undo history.
+     */
+    fun beginEditGroup() {
+        closeEditGroup()
+        editGroup = EditGroup.HELD
+    }
+
+    /** Ends grouping. A slider can report its last value just after the finger lifts. */
+    fun endEditGroup() {
+        if (editGroup != EditGroup.HELD) return
+        editGroup = EditGroup.SETTLING
+        saveGroupedChange()
+        editGroupSettleJob = activeScope.launch {
+            delay(EDIT_GROUP_SETTLE_MS)
+            closeEditGroup()
+        }
+    }
+
+    private fun closeEditGroup() {
+        editGroupSettleJob?.cancel()
+        editGroupSettleJob = null
+        saveGroupedChange()
+        editGroup = EditGroup.NONE
+        hasGroupUndoStep = false
+    }
+
+    private fun saveGroupedChange() {
+        unsavedGroupPreset?.let(::persistAsync)
+        unsavedGroupPreset = null
+    }
+
     fun nudgeSelected(dxDp: Float, dyDp: Float) {
         val s = _state.value
         val mod = s.selectedModule ?: return
@@ -416,6 +455,7 @@ class EditorViewModel(
     }
 
     fun undo() {
+        closeEditGroup()
         val prev = undoStack.removeLastOrNull() ?: return
         redoStack.addLast(_state.value.preset)
         _state.update {
@@ -429,6 +469,7 @@ class EditorViewModel(
     }
 
     fun redo() {
+        closeEditGroup()
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.addLast(_state.value.preset)
         _state.update {
@@ -504,7 +545,8 @@ class EditorViewModel(
         } else {
             updated.copy(updatedAtEpochMs = maxOf(current.updatedAtEpochMs + 1L, System.currentTimeMillis()))
         }
-        pushUndo(current)
+        if (!hasGroupUndoStep) pushUndo(current)
+        hasGroupUndoStep = editGroup != EditGroup.NONE
         _state.update {
             it.copy(
                 preset = stamped,
@@ -512,7 +554,7 @@ class EditorViewModel(
                 canRedo = redoStack.isNotEmpty()
             )
         }
-        persistAsync(stamped)
+        if (editGroup == EditGroup.HELD) unsavedGroupPreset = stamped else persistAsync(stamped)
     }
 
     private fun pushUndo(snapshot: PresetConfig) {
@@ -551,7 +593,10 @@ class EditorViewModel(
         else -> ModuleConfig()
     }
 
+    private enum class EditGroup { NONE, HELD, SETTLING }
+
     companion object {
         const val MAX_UNDO_STEPS = 25
+        private const val EDIT_GROUP_SETTLE_MS = 150L
     }
 }

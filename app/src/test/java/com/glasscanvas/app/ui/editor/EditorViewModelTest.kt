@@ -33,7 +33,9 @@ class EditorViewModelTest {
         override fun observeAll(): Flow<List<PresetEntity>> = items
         override suspend fun getAll(): List<PresetEntity> = items.value
         override suspend fun getById(id: String): PresetEntity? = items.value.firstOrNull { it.id == id }
+        var saveCount = 0
         override suspend fun upsert(entity: PresetEntity) {
+            saveCount++
             items.value = items.value.filterNot { it.id == entity.id } + entity
         }
         override suspend fun upsertAll(entities: List<PresetEntity>) {
@@ -62,8 +64,8 @@ class EditorViewModelTest {
         override suspend fun setShowSafeAreaGuides(show: Boolean) = Unit
     }
 
-    private fun createVm(scope: TestScope): EditorViewModel {
-        val repo = PresetRepository(FakePresetDao(), FakePrefsStore())
+    private fun createVm(scope: TestScope, dao: FakePresetDao = FakePresetDao()): EditorViewModel {
+        val repo = PresetRepository(dao, FakePrefsStore())
         var counter = 0
         return EditorViewModel(repo, scope) { "test-mod-${++counter}" }.apply {
             updateCanvasGeometry(1000f, 2000f, 2f, CanvasRect(0f, 80f, 1000f, 1840f))
@@ -384,5 +386,37 @@ class EditorViewModelTest {
         val vm = createVm(this)
         vm.addModule(ModuleType.WEB_SHORTCUTS)
         assertEquals("Web Shortcuts", vm.state.value.selectedModule!!.config.title)
+    }
+
+    @Test
+    fun `a slider drag is one undo step and is saved once`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        vm.updateTheme { it.copy(cardAlpha = 0.10f) }
+        advanceUntilIdle()
+        val savesBefore = dao.saveCount
+
+        vm.beginEditGroup()
+        repeat(40) { step -> vm.updateTheme { it.copy(cardAlpha = 0.20f + step * 0.01f) } }
+        vm.endEditGroup()
+        vm.updateTheme { it.copy(cardAlpha = 0.80f) }
+        advanceUntilIdle()
+        assertEquals(savesBefore + 2, dao.saveCount)
+        assertEquals(0.80f, dao.getAll().single().theme.cardAlpha, 0.001f)
+
+        vm.undo()
+        assertEquals(0.10f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+    }
+
+    @Test
+    fun `separate taps stay separate undo steps`() = runTest {
+        val vm = createVm(this)
+        listOf(0.3f, 0.5f).forEach { alpha ->
+            vm.beginEditGroup()
+            vm.updateTheme { it.copy(cardAlpha = alpha) }
+            vm.endEditGroup()
+        }
+        vm.undo()
+        assertEquals(0.3f, vm.state.value.preset.theme.cardAlpha, 0.001f)
     }
 }

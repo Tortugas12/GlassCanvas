@@ -246,6 +246,8 @@ private fun EditorScreen(
         )
 
         val selected = state.selectedModule
+        // One undo step per slider drag, however many values it passes through.
+        val groupedEdits = Modifier.trackPress(viewModel::beginEditGroup, viewModel::endEditGroup)
         when (state.activePopup) {
             ActivePopup.ADD_MODULE -> AddModulePopup(
                 activeModules = state.activeModules,
@@ -259,7 +261,7 @@ private fun EditorScreen(
                 onUpdateBackground = viewModel::updateBackground,
                 onPickPhoto = onPickPhoto,
                 onDismiss = { viewModel.openPopup(null) },
-                modifier = Modifier.align(Alignment.Center)
+                modifier = groupedEdits.align(Alignment.Center)
             )
             ActivePopup.THEME -> ThemePopup(
                 theme = state.preset.theme,
@@ -268,7 +270,7 @@ private fun EditorScreen(
                 onApplyThemePack = viewModel::applyThemePack,
                 onResetAllCardsToGlobal = viewModel::resetAllOverridesToGlobalTheme,
                 onDismiss = { viewModel.openPopup(null) },
-                modifier = Modifier.align(Alignment.Center)
+                modifier = groupedEdits.align(Alignment.Center)
             )
             ActivePopup.PRESETS -> PresetsPopup(
                 presets = state.presets,
@@ -308,7 +310,7 @@ private fun EditorScreen(
                     onApplyTextToAll = viewModel::applySelectedTextToAll,
                     onResetToGlobal = viewModel::resetSelectedToGlobalTheme,
                     onDismiss = { viewModel.openPopup(null) },
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = groupedEdits.align(Alignment.Center)
                 )
             }
             null -> Unit
