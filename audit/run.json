@@ -1,5 +1,5 @@
 {
- "run": 13,
+ "run": 14,
  "note": "verify F8 to F20",
  "jobs": [
   {
@@ -11,8 +11,8 @@
    "suite": "fixp2"
   },
   {
-   "device": "rel_phone36",
-   "suite": "fixp2"
+   "device": "phone36",
+   "suite": "rel_fixp2"
   },
   {
    "device": "tablet36",
@@ -31,8 +31,8 @@
    "suite": "fixdisk"
   },
   {
-   "device": "rel_phone36",
-   "suite": "fixdisk"
+   "device": "phone36",
+   "suite": "rel_fixdisk"
   },
   {
    "device": "phone36",
@@ -71,8 +71,8 @@
    "suite": "smoke"
   },
   {
-   "device": "rel_phone36",
-   "suite": "smoke"
+   "device": "phone36",
+   "suite": "rel_smoke"
   }
  ]
 }
