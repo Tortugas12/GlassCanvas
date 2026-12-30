@@ -1,13 +1,13 @@
 {
- "run": 14,
- "note": "verify F8 to F20",
+ "run": 15,
+ "note": "second look at F8 to F20",
  "jobs": [
   {
-   "device": "phone36",
+   "device": "tablet36",
    "suite": "fixp2"
   },
   {
-   "device": "phone33",
+   "device": "phone36",
    "suite": "fixp2"
   },
   {
@@ -15,19 +15,11 @@
    "suite": "rel_fixp2"
   },
   {
-   "device": "tablet36",
-   "suite": "fixp2"
-  },
-  {
    "device": "small33",
    "suite": "fixp2"
   },
   {
    "device": "phone36",
-   "suite": "fixdisk"
-  },
-  {
-   "device": "phone33",
    "suite": "fixdisk"
   },
   {
@@ -36,43 +28,19 @@
   },
   {
    "device": "phone36",
-   "suite": "editor"
-  },
-  {
-   "device": "phone36",
-   "suite": "presets"
-  },
-  {
-   "device": "phone36",
    "suite": "extras"
   },
   {
    "device": "fold36",
-   "suite": "fold"
-  },
-  {
-   "device": "phone33",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone37",
-   "suite": "smoke"
-  },
-  {
-   "device": "fold36",
-   "suite": "smoke"
-  },
-  {
-   "device": "tablet36",
-   "suite": "smoke"
-  },
-  {
-   "device": "small33",
    "suite": "smoke"
   },
   {
    "device": "phone36",
    "suite": "rel_smoke"
+  },
+  {
+   "device": "fold36",
+   "suite": "fold"
   }
  ]
 }

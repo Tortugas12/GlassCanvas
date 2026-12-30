@@ -21,6 +21,8 @@ def run(d):
             fold(op)
     with d.check("editor-matches-wallpaper-when-projected", "editor lets you edit what the wallpaper shows"):
         d.seed(preset("pr", ALL, expanded=[])); d.home(); d.editor(); time.sleep(2); d.snap("projected-editor"); d.expect(not d.find("Tap the tool button", exact=False), "wallpaper shows projected cards but the editor shows an empty canvas")
+    with d.check("copy-projected-layout", "Copy this layout here saves an editable copy"):
+        d.tap_label("Copy this layout here"); time.sleep(2); d.snap("copied"); p = db(d)[0]; d.expect(len(p["expanded"]) == len(p["compact"]) > 0, "nothing copied"); d.expect(d.find("^Edit ", exact=False), "copied cards have no edit buttons")
     with d.check("undo-survives-fold", "undo history kept"):
         fold(op); W, H = d.size(); seed_editor(d, preset("un", C, expanded=[mod("CLOCK", .3, .4, .4, .15)])); W, H = d.size(); d.tap(W * .5, H * .475); d.swipe(W * .5, H * .475, W * .5, H * .3, 500); time.sleep(1); fold(cl); fold(op); d.editor(); time.sleep(1.5); pill(d); d.snap("undo-after-fold"); d.tap_label("Undo"); time.sleep(.8); b = one(d, prof="expanded")["bounds"]; d.note(str(b)); d.expect(abs(b["y"] - .4) < .01, str(b))
     with d.check("sheet-across-fold", "open sheet adapts"): d.home(); d.sheet("Battery"); time.sleep(1); d.snap("sheet-open"); fold(cl); d.snap("sheet-closed"); d.note("top=" + d.top()); fold(op); d.home()

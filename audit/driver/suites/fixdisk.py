@@ -19,9 +19,9 @@ def run(d):
             time.sleep(25); y1 = y(); act = d.wallpaper_active(); d.editor(); time.sleep(2); d.snap("after"); d.note(f"y {y0}->{y1}; same process in editor {up}, on home {alive}; wallpaper {act}; labels {l}")
             d.expect(up and alive and act, "process died or wallpaper removed"); d.expect(abs(y1 - y0) > .05, "edit was not saved after space returned")
     with d.check("full-disk-note", "a note that can't be saved stays in the editor"):
-        d.home(); d.sheet("Notes"); time.sleep(1.5); d.tap_label("+ Note"); field(d, "Title", "Disk-note", False); hide_ime(d); fill()
-        try: d.tap_label("Save Note", scroll=True); time.sleep(1.5); d.snap("note-while-full"); full = bool(d.find("Save Note"))
+        d.home(); d.sheet("Notes"); time.sleep(1.5); d.tap_label("+ Note"); field(d, "Title", "Disk-note", False); hide_ime(d); save = d.wait("Save Note").c; fill()
+        try: d.tap(*save); time.sleep(1.5); d.snap("note-while-full")
         finally: clean()
-        time.sleep(2)
+        time.sleep(2); full = bool(d.find("Save Note")); d.snap("note-space-back")
         if full: d.tap_label("Save Note", scroll=True); time.sleep(1.5)
         l = d.labels(); d.snap("note-after"); d.note(f"stayed open {full}: {l}"); d.expect("Disk-note" in l and "+ Note" in l, "note lost")
