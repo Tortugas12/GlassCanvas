@@ -1,4 +1,6 @@
 """Shared flows."""
+import os
+import re
 import time
 from lib import *
 
@@ -149,3 +151,29 @@ def toast_shown(d, secs=4):
     while time.time() < end:
         if re.search(r"Window\{\S+ u\d+ Toast\}", d.sh("dumpsys window windows")): return True
     return False
+
+
+SERVICE = f"{PKG}/.engine.GlassWallpaperService"
+
+
+def after_boot(d, x, y, name, limit=90):
+    """Reboots. Seconds until the wallpaper has its colour back and until a tap on the card at x, y opens it, plus what Android thinks of the wallpaper."""
+    W, H = d.size(); at = (int(W * .5), int(H * .55)); d.shot("tmp"); os.remove(f"{d.out}/{d.n:03d}-tmp.jpg"); want = d.last.getpixel(at)
+    d.sh("setprop persist.logd.size 16M"); d.adb("reboot"); time.sleep(12); d.adb("wait-for-device", timeout=300); end = time.time() + 300
+    while time.time() < end and d.sh("getprop sys.boot_completed") != "1": time.sleep(2)
+    t = time.time(); sec = lambda: round(time.time() - t)
+    for _ in range(10):
+        d.adb("root"); time.sleep(3); d.adb("wait-for-device", timeout=60)
+        if d.sh("id -u") == "0": break
+    d.sh("wm dismiss-keyguard"); d.home(); drawn = tap = None
+    while sec() < limit and not (drawn and tap):
+        f = d.shot("tmp")
+        if f.startswith("("): time.sleep(2); continue
+        os.remove(f"{d.out}/{f}"); got = d.last.getpixel(at)
+        if not drawn and all(abs(a - b) < 12 for a, b in zip(got, want)): drawn = sec()
+        d.tap(x, y); time.sleep(2.5)
+        if "Sheet" in d.top(): tap = tap or sec(); d.key("KEYCODE_BACK"); time.sleep(1.5)
+        elif PKG not in d.top() and "auncher" not in d.top(): d.home()
+    state = d.sh(f"dumpsys activity service {SERVICE}"); log = d.sh(f"logcat -d -v time --pid {d.pid() or 0}"); ev = d.sh(f"logcat -d -b events -v time | grep -i '{PKG}'")
+    d.save(name + "-app.txt", "\n".join([state, "=== window", d.sh("dumpsys window windows | grep -A40 -i 'GlassWallpaperService}'"), "=== display", d.sh("dumpsys display | grep -i 'mState=\\|state ON\\|state OFF' | head"), "=== app", log[-40000:], "=== events", ev[-15000:]]))
+    return {"want": want, "got": got, "drawn": drawn, "tap": tap, "freeze": "am_anr" in ev, "engine": re.findall(r"m(?:Reported)?Visible=\w+|mDisplayState=\w+", state), "ever_drew": bool(re.search(r"EGL|HWUI|OpenGLRenderer", log))}

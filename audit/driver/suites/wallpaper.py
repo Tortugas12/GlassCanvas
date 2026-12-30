@@ -44,7 +44,7 @@ def run(d):
             d.sh(f"settings put secure enabled_accessibility_services '{comp if svc == 'on' else ''}'"); d.sh(f"settings put secure accessibility_enabled {1 if svc == 'on' else 0}"); onhome(d, CARD); time.sleep(3)
             for _ in range(4):
                 d.swipe(W * .5, H * .8, W * .5, H * .25, 250); time.sleep(2)
-                if d.find("(?i)all apps|audit helper", exact=False): break
+                if d.find("(?i)^all apps$", exact=False): break
             else: raise Blocked("the app drawer did not open")
             d.snap(f"drawer-{svc}"); hits = 0
             for x, y in ((.02, .3), (.98, .5), (.02, .7), (.5, .13)):
@@ -80,20 +80,5 @@ def run(d):
         d.sh("dumpsys battery reset"); d.expect(not bad, f"battery card did not change after cycles {bad}")
     for r in range(3):
         with d.check(f"reboot-{r + 1}", "wallpaper returns after a reboot, within 90 s"):
-            onhome(d, [mod("CLOCK", .06, Y, .88, HT)]); d.snap("before-reboot"); want = d.last.getpixel((int(W * .5), int(H * .55)))
-            d.sh("setprop persist.logd.size 16M"); d.adb("reboot"); time.sleep(20); d.adb("wait-for-device", timeout=300)
-            for _ in range(100):
-                if d.sh("getprop sys.boot_completed") == "1": break
-                time.sleep(3)
-            booted = time.time(); d.adb("root"); time.sleep(5); d.adb("wait-for-device"); d.sh("wm dismiss-keyguard"); d.home(); drawn = opened = None
-            while time.time() - booted < 90 and not (opened and drawn):
-                f = d.shot("tmp"); got = d.last.getpixel((int(W * .5), int(H * .55)))
-                if f.startswith("("): time.sleep(2); continue
-                os.remove(f"{d.out}/{f}")
-                if not drawn and all(abs(a - b) < 12 for a, b in zip(got, want)): drawn = round(time.time() - booted)
-                tapcard(d)
-                if "Sheet" in d.top(): opened = opened or round(time.time() - booted); d.key("KEYCODE_BACK"); time.sleep(1.5)
-                elif PKG not in d.top() and "auncher" not in d.top(): d.home()
-            d.snap("after-reboot"); d.note(f"background {want}, last seen {got}; seconds after boot: drawn {drawn}, tap works {opened}; pid {d.pid()}; wallpaper active {d.wallpaper_active()}")
-            open(f"{d.out}/reboot-{r + 1}-app.txt", "w").write(d.sh(f"logcat -d -v time --pid {d.pid() or 0} | tail -400") + "\n=== events\n" + d.sh(f"logcat -d -b events -v time | grep -i '{PKG}' | tail -80") + "\n=== system\n" + d.sh("logcat -d -v time | grep -i 'wallpaper\\|ANR in' | tail -120"))
-            d.expect(opened, "tap dead 90 s after boot"); d.expect(drawn, "background never drawn"); d.home()
+            onhome(d, [mod("CLOCK", .06, Y, .88, HT)]); d.snap("before-reboot"); b = after_boot(d, W * .5, H * (Y + HT / 2), f"reboot-{r + 1}")
+            d.snap("after-reboot"); d.note(str(b)); d.expect(b["tap"], "tap dead 90 s after boot"); d.expect(b["drawn"], "background never drawn"); d.home()

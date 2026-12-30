@@ -1,22 +1,31 @@
 {
- "run": 19,
- "note": "F21 to F32, second pass",
+ "run": 20,
+ "note": "Reboots: original app against current; F25 on short screens",
+ "compare_with": "9b72bad5dead3643505f4f908d90ee864e469535",
  "jobs": [
   {
-   "device": "phone36",
-   "suite": "fixp3"
+   "device": "phone33",
+   "suite": "reboots@0"
   },
   {
    "device": "phone33",
-   "suite": "fixp3"
+   "suite": "reboots@1"
   },
   {
-   "device": "phone37",
-   "suite": "fixp3"
+   "device": "phone33",
+   "suite": "reboots@2"
   },
   {
-   "device": "tablet36",
-   "suite": "fixp3"
+   "device": "phone33",
+   "suite": "reboots@3"
+  },
+  {
+   "device": "phone36",
+   "suite": "reboots@0"
+  },
+  {
+   "device": "phone36",
+   "suite": "reboots@1"
   },
   {
    "device": "small33",
@@ -24,31 +33,7 @@
   },
   {
    "device": "phone36",
-   "suite": "rel_fixp3"
-  },
-  {
-   "device": "phone36",
-   "suite": "dock"
-  },
-  {
-   "device": "phone36",
-   "suite": "editor"
-  },
-  {
-   "device": "phone36",
    "suite": "wallpaper"
-  },
-  {
-   "device": "phone33",
-   "suite": "wallpaper"
-  },
-  {
-   "device": "phone36",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_smoke"
   }
  ]
 }
