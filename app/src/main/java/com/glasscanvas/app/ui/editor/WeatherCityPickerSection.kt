@@ -51,6 +51,7 @@ fun WeatherCityPickerSection(
     var results by remember { mutableStateOf<List<GeocodingCity>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var hasSearched by remember { mutableStateOf(false) }
+    var isUnreachable by remember { mutableStateOf(false) }
     var isLocating by remember { mutableStateOf(false) }
     var locationHint by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -92,7 +93,9 @@ fun WeatherCityPickerSection(
         }
         isSearching = true
         delay(300L)
-        results = weatherRepository.searchCities(trimmed)
+        val found = weatherRepository.searchCities(trimmed)
+        results = found.orEmpty()
+        isUnreachable = found == null
         isSearching = false
         hasSearched = true
     }
@@ -123,7 +126,11 @@ fun WeatherCityPickerSection(
 
         if (hasSearched && !isSearching && results.isEmpty() && query.trim().length >= 2) {
             Text(
-                text = "No matching cities",
+                text = if (isUnreachable) {
+                    "Can't search right now. Check your internet connection."
+                } else {
+                    "No matching cities"
+                },
                 color = sheetInk(0x99 / 255f),
                 fontSize = 12.sp
             )

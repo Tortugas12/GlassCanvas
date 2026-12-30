@@ -142,7 +142,7 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                             }
                         } else if (name.isNotBlank()) {
                             lifecycleScope.launch {
-                                val first = app.weatherRepository.searchCities(name).firstOrNull()
+                                val first = app.weatherRepository.searchCities(name)?.firstOrNull()
                                 if (first != null) {
                                     app.weatherRepository.fetchForecast(
                                         latitude = first.latitude,

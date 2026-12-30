@@ -193,7 +193,7 @@ class WeatherRepositoryTest {
         }
         val repo = WeatherRepository(httpClient = client, clockMs = { now })
 
-        val cities = repo.searchCities("Seattle")
+        val cities = repo.searchCities("Seattle").orEmpty()
         assertEquals(1, cities.size)
         val picked = cities.first()
         assertEquals("Seattle, Washington, United States", picked.displayLabel)
@@ -289,5 +289,21 @@ class WeatherRepositoryTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `city search tells no matches apart from no connection`() = runTest {
+        fun repoAnswering(answer: () -> WeatherHttpResponse) = WeatherRepository(
+            httpClient = object : WeatherHttpClient {
+                override suspend fun get(url: String): WeatherHttpResponse = answer()
+            }
+        )
+
+        assertEquals(
+            emptyList<GeocodingCity>(),
+            repoAnswering { WeatherHttpResponse(200, "{}") }.searchCities("Xyzzy")
+        )
+        assertNull(repoAnswering { throw java.io.IOException("offline") }.searchCities("Berlin"))
+        assertNull(repoAnswering { WeatherHttpResponse(503, "") }.searchCities("Berlin"))
     }
 }

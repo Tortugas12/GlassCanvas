@@ -41,8 +41,8 @@ class WeatherSync(
             )
         }
         if (target.city.isBlank()) return null
-        val city = repository.searchCities(target.city).firstOrNull()
-            ?: return WeatherState(lastError = "City not found")
+        val matches = repository.searchCities(target.city) ?: return WeatherState(lastError = "No connection")
+        val city = matches.firstOrNull() ?: return WeatherState(lastError = "City not found")
         return repository.fetchForecast(
             latitude = city.latitude,
             longitude = city.longitude,

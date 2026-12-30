@@ -153,13 +153,14 @@ class WeatherRepository(
         return freshState
     }
 
-    suspend fun searchCities(query: String): List<GeocodingCity> {
+    /** Returns the matching cities, or `null` when the search could not reach the weather service. */
+    suspend fun searchCities(query: String): List<GeocodingCity>? {
         val trimmed = query.trim()
         if (trimmed.length < 2) return emptyList()
         val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
         val url = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5"
-        val response = runCatching { httpClient.get(url) }.getOrNull() ?: return emptyList()
-        if (response.statusCode !in 200..299) return emptyList()
+        val response = runCatching { httpClient.get(url) }.getOrNull() ?: return null
+        if (response.statusCode !in 200..299) return null
 
         return runCatching {
             val dto = json.decodeFromString<OpenMeteoGeocodingResponse>(response.body)
@@ -174,7 +175,7 @@ class WeatherRepository(
                         admin1 = it.admin1
                     )
                 }
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
 
     private fun handleFailure(now: Long, requestKey: String, error: String, isRateLimit: Boolean): WeatherState {
