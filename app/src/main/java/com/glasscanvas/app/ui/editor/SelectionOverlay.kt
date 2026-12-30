@@ -157,7 +157,8 @@ fun SelectionOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .systemBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                    // Leaves room below for the tool button.
+                    .padding(start = 16.dp, end = 16.dp, bottom = 96.dp)
                     .background(Color(0xE6000000), RoundedCornerShape(20.dp))
                     .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(20.dp))
                     .padding(horizontal = 20.dp, vertical = 12.dp)
