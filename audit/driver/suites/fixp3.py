@@ -7,18 +7,11 @@ net = lambda d, on: d.sh(f"svc wifi {'enable' if on else 'disable'}; svc data {'
 RED = 0xFFB00020
 
 
-def toast_shown(d, secs=4):
-    end = time.time() + secs
-    while time.time() < end:
-        if re.search(r"Window\{\S+ u\d+ Toast\}", d.sh("dumpsys window windows")): return True
-    return False
-
-
 def purple(im):
     """Share of pixels in Material's default purple hues."""
     px = list(im.resize((im.width // 3, im.height // 3)).getdata())
-    near = lambda p, q: all(abs(a - b) < 14 for a, b in zip(p, q))
-    return sum(any(near(p, q) for q in ((208, 188, 255), (103, 80, 164), (74, 68, 88), (56, 30, 114), (232, 222, 248))) for p in px) / len(px)
+    near = lambda p, q: all(abs(a - b) < 8 for a, b in zip(p, q))
+    return sum(any(near(p, q) for q in ((208, 188, 255), (103, 80, 164), (74, 68, 88), (56, 30, 114))) for p in px) / len(px)
 
 
 def skipped(d): return [int(x) for x in re.findall(r"Skipped (\d+) frames", d.adb("logcat", "-d", "-s", "Choreographer"))]

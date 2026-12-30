@@ -1,6 +1,6 @@
 {
- "run": 18,
- "note": "F21 to F32",
+ "run": 19,
+ "note": "F21 to F32, second pass",
  "jobs": [
   {
    "device": "phone36",
@@ -28,31 +28,7 @@
   },
   {
    "device": "phone36",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone33",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone37",
-   "suite": "smoke"
-  },
-  {
-   "device": "fold36",
-   "suite": "smoke"
-  },
-  {
-   "device": "tablet36",
-   "suite": "smoke"
-  },
-  {
-   "device": "small33",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_smoke"
+   "suite": "dock"
   },
   {
    "device": "phone36",
@@ -60,19 +36,19 @@
   },
   {
    "device": "phone36",
-   "suite": "presets"
+   "suite": "wallpaper"
   },
   {
-   "device": "phone36",
-   "suite": "dock"
-  },
-  {
-   "device": "phone36",
+   "device": "phone33",
    "suite": "wallpaper"
   },
   {
    "device": "phone36",
-   "suite": "fixdisk"
+   "suite": "smoke"
+  },
+  {
+   "device": "phone36",
+   "suite": "rel_smoke"
   }
  ]
 }

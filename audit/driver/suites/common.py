@@ -142,3 +142,10 @@ def hide_ime(d):
     if "mInputShown=true" in d.sh("dumpsys input_method | grep mInputShown"):
         d.key("KEYCODE_BACK")
         time.sleep(.8)
+
+
+def toast_shown(d, secs=4):
+    end = time.time() + secs
+    while time.time() < end:
+        if re.search(r"Window\{\S+ u\d+ Toast\}", d.sh("dumpsys window windows")): return True
+    return False

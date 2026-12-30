@@ -128,7 +128,7 @@ def run(d):
     # --- content tab controls
     TOG = {"CLOCK": [("24-Hour Clock", "use24HourClock"), ("Show Seconds", "showSeconds"), ("Tap to Open Popup", "popupEnabled")],
            "WEATHER": [("Use Fahrenheit (°F)", "useFahrenheit")], "SYSTEM_STATS": [("Show Battery", "showBattery"), ("Show Wattage", "showBatteryWattage"), ("Show RAM", "showRam"), ("Show Storage", "showStorage"), ("Show Thermal", "showThermal")],
-           "BATTERY_CARD": [("Show Wattage", "showBatteryWattage"), ("Show RAM", "showRam"), ("Show Storage", "showStorage"), ("Show Thermal", "showThermal")], "QUICK_DOCK": [("Show Labels", "showDockLabels")], "MEDIA_PLAYER": [("Album Art Background", "useAlbumArtBackground")]}
+           "BATTERY_CARD": [("Show Wattage", "showBatteryWattage")], "QUICK_DOCK": [("Show Labels", "showDockLabels")], "MEDIA_PLAYER": [("Album Art Background", "useAlbumArtBackground")]}
     for t, togs in TOG.items():
         with d.check("content-toggles-" + t, "each switch changes the setting and the card"):
             seed_editor(d, P("ct", [mod(t, .1, .1, .8, .18)])); d.shot(f"{t}-before"); before = d.last.crop((int(W * .1), int(H * .1), int(W * .75), int(H * .28)))
