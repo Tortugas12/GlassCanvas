@@ -11,12 +11,14 @@ import com.glasscanvas.app.domain.model.DisplayMetricsSnapshot
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.ScreenProfile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -418,5 +420,31 @@ class EditorViewModelTest {
         }
         vm.undo()
         assertEquals(0.3f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+    }
+
+    @Test
+    fun `a deleted preset can be brought back unchanged and active`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        PresetRepository(dao, FakePrefsStore()).ensureSeeded()
+        vm.observeSources()
+        runCurrent()
+        val before = dao.getAll().toSet()
+        val victim = vm.state.value.presets.last()
+        vm.switchPreset(victim.id)
+        runCurrent()
+
+        vm.deletePreset(victim.id)
+        runCurrent()
+        assertFalse(dao.getAll().any { it.id == victim.id })
+        assertNotEquals(victim.id, vm.state.value.preset.id)
+        assertEquals(victim, vm.state.value.deletedPreset)
+
+        vm.undoDeletePreset()
+        runCurrent()
+        assertEquals(before, dao.getAll().toSet())
+        assertEquals(victim.id, vm.state.value.preset.id)
+        assertNull(vm.state.value.deletedPreset)
+        coroutineContext.cancelChildren()
     }
 }

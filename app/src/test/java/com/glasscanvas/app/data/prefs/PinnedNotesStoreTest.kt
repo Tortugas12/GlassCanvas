@@ -74,4 +74,15 @@ class PinnedNotesStoreTest {
         store.saveDraft(NoteDraft(title = " "))
         assertNull(store.loadDraft())
     }
+
+    @Test
+    fun `restore puts a deleted note back in its place once`() {
+        val notes = listOf("a", "b", "c").map { PinnedNote(id = it, title = it) }
+        val remaining = PinnedNotesReducer.delete(notes, "b")
+
+        val restored = PinnedNotesReducer.restore(remaining, notes[1], index = 1)
+        assertEquals(notes, restored)
+        assertEquals(notes, PinnedNotesReducer.restore(restored, notes[1], index = 1))
+        assertEquals(listOf(notes[1]), PinnedNotesReducer.restore(emptyList(), notes[1], index = 5))
+    }
 }

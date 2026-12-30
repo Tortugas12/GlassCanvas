@@ -73,6 +73,14 @@ object PinnedNotesReducer {
 
     fun delete(notes: List<PinnedNote>, noteId: String): List<PinnedNote> =
         notes.filterNot { it.id == noteId }
+
+    /** Puts a deleted note back where it was. */
+    fun restore(notes: List<PinnedNote>, note: PinnedNote, index: Int): List<PinnedNote> =
+        if (notes.any { it.id == note.id }) {
+            notes
+        } else {
+            notes.toMutableList().apply { add(index.coerceIn(0, size), note) }
+        }
 }
 
 class PinnedNotesStore(
@@ -108,6 +116,13 @@ class PinnedNotesStore(
             val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
             val updated = PinnedNotesReducer.delete(current, noteId)
             prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun restoreNote(note: PinnedNote, index: Int) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
+            prefs[KEY_NOTES_JSON] = json.encodeToString(PinnedNotesReducer.restore(current, note, index))
         }
     }
 

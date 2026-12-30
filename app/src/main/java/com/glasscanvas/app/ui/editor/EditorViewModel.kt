@@ -45,6 +45,7 @@ class EditorViewModel(
     private var editGroupSettleJob: Job? = null
     private var hasGroupUndoStep = false
     private var unsavedGroupPreset: PresetConfig? = null
+    private var wasDeletedPresetActive = false
     private var preGesturePreset: PresetConfig? = null
     private var rawGestureRect: CanvasRect? = null
     private var sourcesObserved = false
@@ -501,8 +502,19 @@ class EditorViewModel(
 
     fun deletePreset(presetId: String) {
         activeScope.launch {
+            val deleted = presetRepository.getById(presetId) ?: return@launch
+            wasDeletedPresetActive = _state.value.preset.id == presetId
             presetRepository.deletePreset(presetId)
-            setStatusBanner("Preset deleted")
+            _state.update { it.copy(statusBanner = "Deleted ${deleted.name}", deletedPreset = deleted) }
+        }
+    }
+
+    fun undoDeletePreset() {
+        val deleted = _state.value.deletedPreset ?: return
+        setStatusBanner(null)
+        activeScope.launch {
+            presetRepository.restorePreset(deleted, activate = wasDeletedPresetActive)
+            setStatusBanner("Restored ${deleted.name}")
         }
     }
 
@@ -518,7 +530,7 @@ class EditorViewModel(
     suspend fun exportCurrentPresetJson(): String? = presetRepository.exportJson(_state.value.preset.id)
 
     fun setStatusBanner(message: String?) {
-        _state.update { it.copy(statusBanner = message) }
+        _state.update { it.copy(statusBanner = message, deletedPreset = null) }
     }
 
     private fun applyTransientBounds(

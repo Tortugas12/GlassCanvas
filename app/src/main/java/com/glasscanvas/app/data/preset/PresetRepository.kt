@@ -97,6 +97,12 @@ class PresetRepository(
         return PresetJsonCodec.encode(preset)
     }
 
+    /** Puts back a preset exactly as it was before [deletePreset]. */
+    suspend fun restorePreset(preset: PresetConfig, activate: Boolean) {
+        presetDao.upsert(PresetEntity.fromDomain(preset))
+        if (activate) preferences.setActivePresetId(preset.id)
+    }
+
     suspend fun deletePreset(presetId: String): PresetConfig? {
         val activeId = preferences.getActivePresetId()
         presetDao.deleteById(presetId)

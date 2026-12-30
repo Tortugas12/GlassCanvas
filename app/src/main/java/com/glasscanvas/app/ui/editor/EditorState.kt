@@ -32,6 +32,8 @@ data class EditorUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val statusBanner: String? = null,
+    /** The preset that the banner's Undo button brings back. */
+    val deletedPreset: PresetConfig? = null,
     val canvasWidthPx: Float = 1080f,
     val canvasHeightPx: Float = 2400f,
     val density: Float = 2.5f,

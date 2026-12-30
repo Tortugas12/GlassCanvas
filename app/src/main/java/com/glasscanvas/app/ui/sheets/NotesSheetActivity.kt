@@ -28,6 +28,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -93,6 +94,15 @@ class NotesSheetActivity : ComponentActivity() {
             var titleDraft by rememberSaveable { mutableStateOf("") }
             var bodyDraft by rememberSaveable { mutableStateOf("") }
             var checklistDraft by rememberSaveable { mutableStateOf("") }
+
+            // The note deleted last and the place it had in the list.
+            var deletedNote by remember { mutableStateOf<IndexedValue<PinnedNote>?>(null) }
+            LaunchedEffect(deletedNote) {
+                if (deletedNote != null) {
+                    delay(UNDO_VISIBLE_MS)
+                    deletedNote = null
+                }
+            }
 
             LaunchedEffect(Unit) {
                 val stored = app.pinnedNotesStore.loadDraft()
@@ -204,6 +214,29 @@ class NotesSheetActivity : ComponentActivity() {
                         }
                     }
 
+                    deletedNote?.let { (index, note) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(sheetInk(0x1E / 255f), RoundedCornerShape(14.dp))
+                                .padding(start = 12.dp)
+                        ) {
+                            Text(
+                                text = "Deleted “${note.title}”",
+                                color = sheetInk(),
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                deletedNote = null
+                                app.applicationScope.launch { app.pinnedNotesStore.restoreNote(note, index) }
+                            }) {
+                                Text("Undo", color = accentColor, fontWeight = FontWeight.Bold, softWrap = false)
+                            }
+                        }
+                    }
+
                     if (notes.isEmpty() && !isComposing) {
                         Text(
                             text = "No pinned notes yet — tap + Note to add a quick note or checklist.",
@@ -246,7 +279,8 @@ class NotesSheetActivity : ComponentActivity() {
                                     Text("Edit", color = accentColor, fontSize = 12.sp)
                                 }
                                 TextButton(onClick = {
-                                    scope.launch { app.pinnedNotesStore.deleteNote(note.id) }
+                                    deletedNote = IndexedValue(notes.indexOf(note), note)
+                                    app.applicationScope.launch { app.pinnedNotesStore.deleteNote(note.id) }
                                 }) {
                                     Text("Delete", color = sheetTone(Color(0xFFFCA5A5)), fontSize = 12.sp)
                                 }
@@ -295,5 +329,6 @@ class NotesSheetActivity : ComponentActivity() {
 
     private companion object {
         const val DRAFT_SAVE_DELAY_MS = 400L
+        const val UNDO_VISIBLE_MS = 10_000L
     }
 }

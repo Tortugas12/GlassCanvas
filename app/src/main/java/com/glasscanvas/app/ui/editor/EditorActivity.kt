@@ -13,11 +13,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -196,9 +199,9 @@ private fun EditorScreen(
         }
     }
 
-    LaunchedEffect(state.statusBanner) {
+    LaunchedEffect(state.statusBanner, state.deletedPreset) {
         if (state.statusBanner != null) {
-            delay(3_200L)
+            delay(if (state.deletedPreset != null) 8_000L else 3_200L)
             viewModel.setStatusBanner(null)
         }
     }
@@ -317,16 +320,27 @@ private fun EditorScreen(
         }
 
         state.statusBanner?.let { banner ->
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
+                    .padding(top = 48.dp, start = 16.dp, end = 16.dp)
                     .background(Color(0xE6000000), RoundedCornerShape(16.dp))
                     .border(1.dp, Color.White, RoundedCornerShape(16.dp))
                     .clickable { viewModel.setStatusBanner(null) }
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Text(text = banner, color = Color.White, fontSize = 13.sp)
+                Text(
+                    text = banner,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (state.deletedPreset != null) {
+                    TextButton(onClick = viewModel::undoDeletePreset) {
+                        Text(text = "Undo", color = Color(0xFF7DD3FC), fontWeight = FontWeight.Bold, softWrap = false)
+                    }
+                }
             }
         }
     }
