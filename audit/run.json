@@ -1,75 +1,78 @@
 {
- "run": 17,
- "note": "startup freeze on the first launch after boot, before and after F8 to F20",
+ "run": 18,
+ "note": "F21 to F32",
  "jobs": [
   {
    "device": "phone36",
-   "suite": "abboot@0"
+   "suite": "fixp3"
+  },
+  {
+   "device": "phone33",
+   "suite": "fixp3"
+  },
+  {
+   "device": "phone37",
+   "suite": "fixp3"
+  },
+  {
+   "device": "tablet36",
+   "suite": "fixp3"
+  },
+  {
+   "device": "small33",
+   "suite": "fixp3"
   },
   {
    "device": "phone36",
-   "suite": "abboot@1"
+   "suite": "rel_fixp3"
   },
   {
    "device": "phone36",
-   "suite": "abboot@2"
+   "suite": "smoke"
+  },
+  {
+   "device": "phone33",
+   "suite": "smoke"
+  },
+  {
+   "device": "phone37",
+   "suite": "smoke"
+  },
+  {
+   "device": "fold36",
+   "suite": "smoke"
+  },
+  {
+   "device": "tablet36",
+   "suite": "smoke"
+  },
+  {
+   "device": "small33",
+   "suite": "smoke"
   },
   {
    "device": "phone36",
-   "suite": "abboot@3"
+   "suite": "rel_smoke"
   },
   {
    "device": "phone36",
-   "suite": "abboot@4"
+   "suite": "editor"
   },
   {
    "device": "phone36",
-   "suite": "abboot@5"
+   "suite": "presets"
   },
   {
    "device": "phone36",
-   "suite": "abboot@6"
+   "suite": "dock"
   },
   {
    "device": "phone36",
-   "suite": "abboot@7"
+   "suite": "wallpaper"
   },
   {
    "device": "phone36",
-   "suite": "abboot@8"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@9"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@10"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@11"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@12"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@13"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@14"
-  },
-  {
-   "device": "phone36",
-   "suite": "abboot@15"
-  },
-  {
-   "device": "phone36",
-   "suite": "extras"
+   "suite": "fixdisk"
   }
- ],
- "compare_with": "350aebb607b7af0e7616002e2d53206f2142bcf2"
+ ]
 }
