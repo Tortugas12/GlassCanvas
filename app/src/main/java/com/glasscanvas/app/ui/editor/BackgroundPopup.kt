@@ -4,24 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -31,20 +24,21 @@ import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.BackgroundType
 import java.util.Locale
 
-private val CURATED_BG_PALETTES = listOf(
-    Triple(0xFF000000L, 0xFF0B1120L, 0xFF38BDF8L),
-    Triple(0xFF0A1224L, 0xFF1E3A8AL, 0xFF0E7490L),
-    Triple(0xFF04101CL, 0xFF0D9488L, 0xFF4F46E5L),
-    Triple(0xFF090612L, 0xFF22D3EEL, 0xFFF43F5EL),
-    Triple(0xFF1C0A1EL, 0xFFBE185DL, 0xFFF59E0BL),
-    Triple(0xFF000000L, 0xFF064E3BL, 0xFF10B981L),
-    Triple(0xFFE2E8F0L, 0xFFBAE6FDL, 0xFF4F46E5L),
-    Triple(0xFF1C1026L, 0xFF7C2D12L, 0xFFBE185DL),
-    Triple(0xFF0F172AL, 0xFF334155L, 0xFF64748BL),
-    Triple(0xFF050814L, 0xFF1E1B4BL, 0xFF38BDF8L)
+internal data class BackgroundPalette(val name: String, val primary: Long, val secondary: Long, val tertiary: Long)
+
+internal val CURATED_BG_PALETTES = listOf(
+    BackgroundPalette("Black and sky blue", 0xFF000000L, 0xFF0B1120L, 0xFF38BDF8L),
+    BackgroundPalette("Midnight blue", 0xFF0A1224L, 0xFF1E3A8AL, 0xFF0E7490L),
+    BackgroundPalette("Teal and indigo", 0xFF04101CL, 0xFF0D9488L, 0xFF4F46E5L),
+    BackgroundPalette("Neon cyan and red", 0xFF090612L, 0xFF22D3EEL, 0xFFF43F5EL),
+    BackgroundPalette("Magenta and orange", 0xFF1C0A1EL, 0xFFBE185DL, 0xFFF59E0BL),
+    BackgroundPalette("Black and emerald", 0xFF000000L, 0xFF064E3BL, 0xFF10B981L),
+    BackgroundPalette("Pale blue", 0xFFE2E8F0L, 0xFFBAE6FDL, 0xFF4F46E5L),
+    BackgroundPalette("Burnt orange and pink", 0xFF1C1026L, 0xFF7C2D12L, 0xFFBE185DL),
+    BackgroundPalette("Slate grey", 0xFF0F172AL, 0xFF334155L, 0xFF64748BL),
+    BackgroundPalette("Deep indigo", 0xFF050814L, 0xFF1E1B4BL, 0xFF38BDF8L)
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackgroundPopup(
     background: BackgroundConfig,
@@ -88,36 +82,34 @@ fun BackgroundPopup(
             }
 
             if (background.type == BackgroundType.OLED_PURE_BLACK) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = "OLED Edge Glow", color = Color.White, fontSize = 13.sp)
-                    Switch(
-                        checked = background.oledEdgeGlow,
-                        onCheckedChange = { enabled -> onUpdateBackground { it.copy(oledEdgeGlow = enabled) } }
-                    )
-                }
+                LabeledSwitchRow(
+                    label = "OLED Edge Glow",
+                    checked = background.oledEdgeGlow,
+                    onCheckedChange = { enabled -> onUpdateBackground { it.copy(oledEdgeGlow = enabled) } }
+                )
             }
 
             Spacer(modifier = Modifier.height(2.dp))
             Text(text = "Curated Palettes", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CURATED_BG_PALETTES.forEach { (p, s, t) ->
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .background(Color(s.toInt()), CircleShape)
-                            .border(2.dp, Color(t.toInt()), CircleShape)
-                            .clickable {
-                                onUpdateBackground {
-                                    it.copy(primaryColorArgb = p, secondaryColorArgb = s, tertiaryColorArgb = t)
-                                }
+            FlowRow {
+                CURATED_BG_PALETTES.forEach { palette ->
+                    ColorSwatch(
+                        name = palette.name,
+                        color = Color(palette.secondary.toInt()),
+                        borderColor = Color(palette.tertiary.toInt()),
+                        borderWidth = 2.dp,
+                        isSelected = background.primaryColorArgb == palette.primary &&
+                            background.secondaryColorArgb == palette.secondary &&
+                            background.tertiaryColorArgb == palette.tertiary,
+                        onClick = {
+                            onUpdateBackground {
+                                it.copy(
+                                    primaryColorArgb = palette.primary,
+                                    secondaryColorArgb = palette.secondary,
+                                    tertiaryColorArgb = palette.tertiary
+                                )
                             }
+                        }
                     )
                 }
             }

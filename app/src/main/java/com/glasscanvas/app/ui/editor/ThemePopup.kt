@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,14 +85,13 @@ fun ThemePopup(
                     }
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "Also apply matching background", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                Switch(checked = applyMatchingBg, onCheckedChange = { applyMatchingBg = it })
-            }
+            LabeledSwitchRow(
+                label = "Also apply matching background",
+                checked = applyMatchingBg,
+                onCheckedChange = { applyMatchingBg = it },
+                color = Color(0xCCFFFFFF),
+                fontSize = 12.sp
+            )
 
             Text(text = "Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -125,17 +123,11 @@ fun ThemePopup(
                 onColorSelected = { argb -> onUpdateTheme { it.copy(accentArgb = argb) } }
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "Accent Rim Glow", color = Color.White, fontSize = 13.sp)
-                Switch(
-                    checked = theme.glowEnabled,
-                    onCheckedChange = { enabled -> onUpdateTheme { it.copy(glowEnabled = enabled) } }
-                )
-            }
+            LabeledSwitchRow(
+                label = "Accent Rim Glow",
+                checked = theme.glowEnabled,
+                onCheckedChange = { enabled -> onUpdateTheme { it.copy(glowEnabled = enabled) } }
+            )
 
             Text(text = "Card Opacity: ${(theme.cardAlpha * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
             Slider(

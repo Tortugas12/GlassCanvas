@@ -3,11 +3,9 @@ package com.glasscanvas.app.ui.editor
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,7 +41,20 @@ val DEFAULT_PICKER_SWATCHES = listOf(
     0xFFFFFFFFL
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SwatchRow(swatches: List<Long>, selectedArgb: Long, onSelect: (Long) -> Unit) {
+    FlowRow {
+        swatches.forEach { argb ->
+            ColorSwatch(
+                name = SwatchNames.of(argb),
+                color = Color(argb.toInt()),
+                isSelected = selectedArgb == argb,
+                onClick = { onSelect(argb) }
+            )
+        }
+    }
+}
+
 @Composable
 fun ColorHuePickerSection(
     label: String,
@@ -77,24 +90,7 @@ fun ColorHuePickerSection(
             )
         }
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            swatches.forEach { argb ->
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .background(Color(argb.toInt()), CircleShape)
-                        .border(
-                            width = if (selectedArgb == argb) 2.5.dp else 1.dp,
-                            color = Color.White,
-                            shape = CircleShape
-                        )
-                        .clickable { onColorSelected(argb) }
-                )
-            }
-        }
+        SwatchRow(swatches = swatches, selectedArgb = selectedArgb, onSelect = onColorSelected)
 
         Text(text = "Hue: ${hue.toInt()}°", color = Color(0xCCFFFFFF), fontSize = 11.sp)
         Slider(
@@ -104,7 +100,8 @@ fun ColorHuePickerSection(
                 val rgb = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, lightness))
                 onColorSelected(0xFF000000L or (rgb.toLong() and 0x00FFFFFFL))
             },
-            valueRange = 0f..360f
+            valueRange = 0f..360f,
+            modifier = Modifier.semantics { contentDescription = "Hue" }
         )
 
         Text(
@@ -121,7 +118,9 @@ fun ColorHuePickerSection(
                     onColorSelected(0xFF000000L or (rgb.toLong() and 0x00FFFFFFL))
                 },
                 valueRange = 0f..1f,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Saturation" }
             )
             Slider(
                 value = lightness,
@@ -131,7 +130,9 @@ fun ColorHuePickerSection(
                     onColorSelected(0xFF000000L or (rgb.toLong() and 0x00FFFFFFL))
                 },
                 valueRange = 0.15f..1f,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Brightness" }
             )
         }
     }

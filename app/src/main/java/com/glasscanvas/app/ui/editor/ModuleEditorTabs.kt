@@ -11,13 +11,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,8 +38,8 @@ import com.glasscanvas.app.domain.model.WeatherIconStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val CARD_ACCENTS = listOf(0xFF7DD3FCL, 0xFF34D399L, 0xFFA78BFAL, 0xFFF472B6L, 0xFFFBBF24L, 0xFFFFFFFFL)
-private val TEXT_SWATCHES = listOf(0xFFF8FAFCL, 0xFFE2E8F0L, 0xB3E2E8F0L, 0xFF7DD3FCL, 0xFFFBBF24L, 0xFF0F172AL)
+internal val CARD_ACCENTS = listOf(0xFF7DD3FCL, 0xFF34D399L, 0xFFA78BFAL, 0xFFF472B6L, 0xFFFBBF24L, 0xFFFFFFFFL)
+internal val TEXT_SWATCHES = listOf(0xFFF8FAFCL, 0xFFE2E8F0L, 0xB3E2E8F0L, 0xFF7DD3FCL, 0xFFFBBF24L, 0xFF0F172AL)
 
 @Composable
 internal fun ModuleContentTab(
@@ -372,21 +369,6 @@ internal fun ModuleTextTab(
 }
 
 @Composable
-private fun SwatchRow(swatches: List<Long>, selectedArgb: Long, onSelect: (Long) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        swatches.forEach { argb ->
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(Color(argb.toInt()), CircleShape)
-                    .border(if (selectedArgb == argb) 2.5.dp else 1.dp, Color.White, CircleShape)
-                    .clickable { onSelect(argb) }
-            )
-        }
-    }
-}
-
-@Composable
 private fun ActionChip(label: String, modifier: Modifier = Modifier, selected: Boolean = false, tint: Color = Color.White, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
@@ -400,10 +382,7 @@ private fun ActionChip(label: String, modifier: Modifier = Modifier, selected: B
 
 @Composable
 private fun ModuleToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-        Text(text = label, color = Color.White, fontSize = 13.sp)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
+    LabeledSwitchRow(label = label, checked = checked, onCheckedChange = onCheckedChange)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

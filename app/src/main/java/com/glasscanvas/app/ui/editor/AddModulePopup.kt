@@ -20,6 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,7 +120,14 @@ fun AddModulePopup(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { onRemoveModule(mod.id) }) {
+                        TextButton(
+                            onClick = { onRemoveModule(mod.id) },
+                            modifier = Modifier.clearAndSetSemantics {
+                                role = Role.Button
+                                contentDescription = "Remove $label"
+                                onClick { onRemoveModule(mod.id); true }
+                            }
+                        ) {
                             Text(text = "×", color = Color(0xFFF87171), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                     }
