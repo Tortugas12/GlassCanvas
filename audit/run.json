@@ -1,54 +1,14 @@
 {
- "run": 8,
- "note": "confirmation runs",
+ "run": 9,
+ "note": "guard cause and voided checks",
  "jobs": [
   {
    "device": "phone36",
-   "suite": "confirm"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_confirm"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_extras"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_perfmatrix"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_perf"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_dock"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_presets"
+   "suite": "guardwhy"
   },
   {
    "device": "phone33",
-   "suite": "confirm"
-  },
-  {
-   "device": "phone33",
-   "suite": "extras"
-  },
-  {
-   "device": "tablet36",
-   "suite": "smoke"
-  },
-  {
-   "device": "fold36",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone36",
-   "suite": "looks"
+   "suite": "guardwhy"
   }
  ]
 }
