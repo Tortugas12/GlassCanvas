@@ -6,8 +6,14 @@ from lib import *
 def apply_wallpaper(d):
     """Applies the wallpaper through the app's own Apply button and the system picker."""
     d.editor()
-    d.tap_label("Open Editor Tools")
-    d.tap_label("Apply", scroll=False)
+    pill(d)
+    n = d.find("Apply")
+    if n:
+        d.tap(*n.c)
+    else:
+        d.note("HARNESS: Apply is unreachable on this screen even with the menu moved to the top; opened the system picker directly")
+        d.key("KEYCODE_BACK")
+        d.sh(f"am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT {PKG}/.engine.GlassWallpaperService")
     time.sleep(4)
     d.snap("picker-preview")
     d.save("picker.xml", (d.dump(), d.xml)[1])
@@ -53,9 +59,15 @@ def one(d, i=0, prof="compact"):
 
 
 def pill(d, item=None):
-    if not d.find("Presets"):
+    """Opens the tool menu. It opens past the bottom edge from its default spot, so it is first dragged up, as a user would have to."""
+    nodes = d.dump()
+    if not d.find("Cards", nodes) or not d.find("Close", nodes):
+        n = d.wait("Open Editor Tools", 40)
+        if n.c[1] > d.size()[1] * .15:
+            d.swipe(n.c[0], n.c[1], n.c[0], 60, 900)
+            time.sleep(.8)
         d.tap_label("Open Editor Tools")
-        time.sleep(.6)
+        time.sleep(.8)
     if item:
         d.tap_label(item)
         time.sleep(.6)
