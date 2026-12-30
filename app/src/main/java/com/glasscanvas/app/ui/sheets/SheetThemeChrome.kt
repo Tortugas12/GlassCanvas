@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +77,10 @@ fun Activity.finishWithoutWindowTransition() {
     }
 }
 
+fun Context.showSaveFailed() {
+    Toast.makeText(this, "Couldn't save. Free up some storage and try again.", Toast.LENGTH_LONG).show()
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -113,13 +118,14 @@ fun TranslucentSheetScaffold(
             alpha = sheetAlpha
         )
     } else {
-        Color(0xF2F1F5F9)
+        SheetColors.LIGHT_SURFACE
     }
     val borderColor = if (isDark) Color(0x80FFFFFF) else Color(0x330F172A)
     val headerTextColor = if (isDark) Color.White else Color(0xFF0F172A)
     val closeTextColor = if (isDark) Color(0xCCFFFFFF) else Color(0xB30F172A)
     val cornerDp = theme.cornerRadiusDp.coerceIn(16f, 30f).dp
-    val accentColor = Color(theme.accentArgb.toInt())
+    val sheetColors = remember(theme) { SheetColors.of(theme) }
+    val accentColor = sheetColors.accent
     val containerHeightDp = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
@@ -163,7 +169,7 @@ fun TranslucentSheetScaffold(
         triggerDismiss()
     }
 
-    MaterialTheme(colorScheme = if (isDark) darkColorScheme() else lightColorScheme()) {
+    MaterialTheme(colorScheme = remember(sheetColors) { sheetColors.toMaterialColorScheme() }) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -209,8 +215,9 @@ fun TranslucentSheetScaffold(
                     )
                     .padding(16.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                // Wraps the buttons onto their own line when large text leaves no room beside the title.
+                FlowRow(
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -228,16 +235,19 @@ fun TranslucentSheetScaffold(
                                 Text(
                                     text = headerActionLabel,
                                     color = accentColor,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    softWrap = false
                                 )
                             }
                         }
                         TextButton(onClick = triggerDismiss) {
-                            Text(text = "Close", color = closeTextColor)
+                            Text(text = "Close", color = closeTextColor, softWrap = false)
                         }
                     }
                 }
-                content()
+                CompositionLocalProvider(LocalSheetColors provides sheetColors) {
+                    content()
+                }
             }
         }
     }

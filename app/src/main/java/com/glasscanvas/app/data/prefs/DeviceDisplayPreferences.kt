@@ -2,6 +2,7 @@ package com.glasscanvas.app.data.prefs
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -9,6 +10,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.glasscanvas.app.data.retryOnStorageFailure
+import com.glasscanvas.app.data.storageWrite
 import com.glasscanvas.app.domain.model.DisplayMetricsSnapshot
 import com.glasscanvas.app.domain.model.ScreenProfile
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +68,7 @@ class DeviceDisplayPreferences(
             hiddenMediaPackages = prefs[KEY_HIDDEN_MEDIA_PACKAGES].orEmpty(),
             lastMediaPackage = prefs[KEY_LAST_MEDIA_PACKAGE]
         )
-    }
+    }.retryOnStorageFailure()
 
     override val activePresetIdFlow: Flow<String?> = snapshotFlow.map { it.activePresetId }
 
@@ -83,7 +86,7 @@ class DeviceDisplayPreferences(
     ) {
         if (!metrics.isValid) return
         val encoded = json.encodeToString(metrics)
-        dataStore.edit { prefs ->
+        editIfPossible { prefs ->
             when (profile) {
                 ScreenProfile.COMPACT -> prefs[KEY_COMPACT_METRICS] = encoded
                 ScreenProfile.EXPANDED -> prefs[KEY_EXPANDED_METRICS] = encoded
@@ -92,41 +95,46 @@ class DeviceDisplayPreferences(
     }
 
     override suspend fun setGridSettings(enabled: Boolean, stepDp: Float) {
-        dataStore.edit { prefs ->
+        editIfPossible { prefs ->
             prefs[KEY_GRID_ENABLED] = enabled
             prefs[KEY_GRID_STEP_DP] = stepDp.coerceIn(4f, 64f)
         }
     }
 
     override suspend fun setShowSafeAreaGuides(show: Boolean) {
-        dataStore.edit { prefs ->
+        editIfPossible { prefs ->
             prefs[KEY_SHOW_SAFE_AREA_GUIDES] = show
         }
     }
 
     override suspend fun setPinnedMediaPackages(packages: List<String>) {
         val cleaned = packages.map { it.trim() }.filter { it.isNotBlank() }.distinct()
-        dataStore.edit { prefs ->
+        editIfPossible { prefs ->
             prefs[KEY_PINNED_MEDIA_PACKAGES] = json.encodeToString(cleaned)
         }
     }
 
     override suspend fun setHiddenMediaPackages(packages: Set<String>) {
         val cleaned = packages.map { it.trim() }.filter { it.isNotBlank() }.toSet()
-        dataStore.edit { prefs ->
+        editIfPossible { prefs ->
             prefs[KEY_HIDDEN_MEDIA_PACKAGES] = cleaned
         }
     }
 
     override suspend fun setLastMediaPackage(packageName: String?) {
         val cleaned = packageName?.trim()?.takeIf { it.isNotBlank() }
-        dataStore.edit { prefs ->
+        editIfPossible { prefs ->
             if (cleaned == null) {
                 prefs.remove(KEY_LAST_MEDIA_PACKAGE)
             } else {
                 prefs[KEY_LAST_MEDIA_PACKAGE] = cleaned
             }
         }
+    }
+
+    /** These can all be set again, so a full disk must not take the wallpaper down over them. */
+    private suspend fun editIfPossible(transform: (MutablePreferences) -> Unit) {
+        storageWrite { dataStore.edit { transform(it) } }
     }
 
     private fun decodeMetrics(raw: String): DisplayMetricsSnapshot? = runCatching {

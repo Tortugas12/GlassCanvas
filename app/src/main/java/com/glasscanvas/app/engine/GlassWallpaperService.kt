@@ -1,7 +1,10 @@
 package com.glasscanvas.app.engine
 
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,6 +16,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
+import com.glasscanvas.app.data.telemetry.WeatherSnapshot
 import com.glasscanvas.app.domain.layout.ProfileClassifier
 import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.model.BackgroundType
@@ -32,6 +36,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 object WallpaperTouchGuard {
+    const val CLEAR_DAY_FRAME_DELAY_MS = 250L
+
+    /** About 15 frames a second. */
+    const val POWER_SAVER_FRAME_DELAY_MS = 60L
     const val VISIBILITY_SETTLE_WINDOW_MS = 150L
     const val ZOOM_SETTLE_WINDOW_MS = 150L
     const val OFFSET_SETTLE_WINDOW_MS = 120L
@@ -141,6 +149,27 @@ object WallpaperTouchGuard {
         }
     }
 
+    /**
+     * Pause before the next frame of an animated background. A clear day only shifts its light rays
+     * faintly, so a few frames a second look the same as sixty and cost far less. Battery saver slows
+     * every background down.
+     */
+    fun frameDelayMs(
+        bgType: BackgroundType,
+        hasRipple: Boolean,
+        weather: WeatherSnapshot?,
+        isPowerSaving: Boolean
+    ): Long {
+        if (hasRipple) return 0L
+        val isClearDay = bgType == BackgroundType.WEATHER_LIVE &&
+            AgslShaders.weatherModeFor(weather) == AgslShaders.WEATHER_MODE_CLEAR_DAY
+        return when {
+            isClearDay -> CLEAR_DAY_FRAME_DELAY_MS
+            isPowerSaving -> POWER_SAVER_FRAME_DELAY_MS
+            else -> 0L
+        }
+    }
+
     fun shouldRunContinuousLoop(
         bgType: BackgroundType,
         hasRipple: Boolean
@@ -167,7 +196,7 @@ class GlassWallpaperService : WallpaperService() {
 
     inner class GlassEngine : Engine(), Choreographer.FrameCallback {
         private val app: GlassCanvasApp by lazy { applicationContext as GlassCanvasApp }
-        private val renderer by lazy { CanvasSceneRenderer(applicationContext, app.dockIconCache) }
+        private val renderer by lazy { CanvasSceneRenderer(applicationContext, app.dockIconCache, onPhotoReady = ::requestRender) }
         private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
         private val touchSlopPx by lazy { ViewConfiguration.get(applicationContext).scaledTouchSlop.toFloat() }
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -190,7 +219,16 @@ class GlassWallpaperService : WallpaperService() {
             }
         }
 
-        private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        // Unlocking does not always change visibility, so a still background needs its own redraw.
+        private val unlockReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (isVisible && !isRunningLoop) requestRender()
+            }
+        }
+
+        private val engineScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.Main.immediate + GlassCanvasApp.storageFailureHandler
+        )
         private var stateJob: Job? = null
         private var isVisible = false
         private var isRunningLoop = false
@@ -223,6 +261,7 @@ class GlassWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
             setOffsetNotificationsEnabled(true)
+            registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
             startObservingState()
         }
 
@@ -408,6 +447,7 @@ class GlassWallpaperService : WallpaperService() {
                 app.telemetryHub.stop()
                 telemetryStarted = false
             }
+            runCatching { unregisterReceiver(unlockReceiver) }
             stateJob?.cancel()
             engineScope.cancel()
             super.onDestroy()
@@ -417,7 +457,13 @@ class GlassWallpaperService : WallpaperService() {
             if (!isVisible || !isRunningLoop) return
             drawFrame(timeSecFromFrameNanos(frameTimeNanos))
             if (WallpaperTouchGuard.shouldRunContinuousLoop(currentPreset.background.type, activeRipple != null)) {
-                Choreographer.getInstance().postFrameCallback(this)
+                val delayMs = WallpaperTouchGuard.frameDelayMs(
+                    bgType = currentPreset.background.type,
+                    hasRipple = activeRipple != null,
+                    weather = currentTelemetry.weather.snapshot,
+                    isPowerSaving = currentTelemetry.toggleState.powerSaverEnabled
+                )
+                Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
             } else {
                 stopFrameLoop()
                 scheduleNextClockTickIfNeeded()
@@ -453,7 +499,11 @@ class GlassWallpaperService : WallpaperService() {
         }
 
         private fun requestRender() {
-            if (!isVisible || isRunningLoop || singleFrameScheduled) return
+            if (!isVisible || singleFrameScheduled) return
+            if (isRunningLoop) {
+                drawNextLoopFrameNow()
+                return
+            }
             singleFrameScheduled = true
             Choreographer.getInstance().postFrameCallback(singleFrameCallback)
         }
@@ -481,8 +531,17 @@ class GlassWallpaperService : WallpaperService() {
             }
         }
 
+        /** The loop can be pausing between slow frames; a page swipe or a tap must not wait for it. */
+        private fun drawNextLoopFrameNow() {
+            Choreographer.getInstance().removeFrameCallback(this)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
         private fun startFrameLoop() {
-            if (isRunningLoop) return
+            if (isRunningLoop) {
+                drawNextLoopFrameNow()
+                return
+            }
             isRunningLoop = true
             Choreographer.getInstance().postFrameCallback(this)
         }
@@ -545,6 +604,10 @@ class GlassWallpaperService : WallpaperService() {
                         parallaxX = parallaxX,
                         parallaxY = parallaxY,
                         isLockScreen = keyguardManager?.isKeyguardLocked == true,
+                        hideNotificationText = LockScreenPrivacy.shouldHideNotificationText(
+                            keyguardManager,
+                            contentResolver
+                        ),
                         nowEpochMs = System.currentTimeMillis(),
                         ripple = ripple
                     )

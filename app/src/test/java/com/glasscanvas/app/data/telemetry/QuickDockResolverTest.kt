@@ -72,4 +72,25 @@ class QuickDockResolverTest {
         assertEquals(DockItemType.UTILITY, utilityItem.itemType)
         assertEquals(UtilityAction.FLASHLIGHT, utilityItem.utilityAction)
     }
+
+    @Test
+    fun `a shortcut that cannot be opened is explained by name`() {
+        val removedApp = DockItem(id = "a", label = "Maps", packageName = "com.gone", itemType = DockItemType.APP)
+        assertEquals(
+            "Maps can't be opened. It may have been removed or turned off.",
+            QuickDockResolver.launchFailureMessage(removedApp)
+        )
+        assertEquals(
+            "This app can't be opened. It may have been removed or turned off.",
+            QuickDockResolver.launchFailureMessage(removedApp.copy(label = ""))
+        )
+        assertEquals(
+            "Router can't be opened.",
+            QuickDockResolver.launchFailureMessage(DockItem(id = "u", label = "Router", itemType = DockItemType.SHORTCUT))
+        )
+        assertEquals(
+            null,
+            QuickDockResolver.launchFailureMessage(DockItem(id = "t", label = "Wi-Fi", itemType = DockItemType.UTILITY))
+        )
+    }
 }

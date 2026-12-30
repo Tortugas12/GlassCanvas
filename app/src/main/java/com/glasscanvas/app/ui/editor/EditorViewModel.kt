@@ -3,9 +3,11 @@ package com.glasscanvas.app.ui.editor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasscanvas.app.data.preset.PresetDecodeResult
+import com.glasscanvas.app.data.preset.PresetJsonCodec
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.layout.ResizeHandle
 import com.glasscanvas.app.domain.layout.SnapEngine
 import com.glasscanvas.app.domain.model.BackgroundConfig
@@ -19,6 +21,8 @@ import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.domain.model.ThemeConfig
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +42,13 @@ class EditorViewModel(
 
     private val undoStack = ArrayDeque<PresetConfig>()
     private val redoStack = ArrayDeque<PresetConfig>()
+    private var editGroup = EditGroup.NONE
+    private var editGroupSettleJob: Job? = null
+    private var hasGroupUndoStep = false
+    private var unsavedGroupPreset: PresetConfig? = null
+    private var unsavedPreset: PresetConfig? = null
+    private var saveRetryJob: Job? = null
+    private var wasDeletedPresetActive = false
     private var preGesturePreset: PresetConfig? = null
     private var rawGestureRect: CanvasRect? = null
     private var sourcesObserved = false
@@ -48,6 +59,11 @@ class EditorViewModel(
         sourcesObserved = true
         activeScope.launch {
             presetRepository.ensureSeeded()
+        }
+        activeScope.launch {
+            // A failing disk may never deliver a preset; the default one is still usable then.
+            delay(PRESET_LOAD_TIMEOUT_MS)
+            _state.update { it.copy(isPresetLoaded = true) }
         }
         activeScope.launch {
             presetRepository.presetsFlow.collect { list ->
@@ -61,12 +77,15 @@ class EditorViewModel(
                     redoStack.clear()
                     _state.update {
                         it.copy(
+                            isPresetLoaded = true,
                             preset = active,
                             selectedModuleId = null,
                             canUndo = false,
                             canRedo = false
                         )
                     }
+                } else if (active != null && !_state.value.isPresetLoaded) {
+                    _state.update { it.copy(isPresetLoaded = true, preset = active) }
                 } else if (active != null && (_state.value.presets.isEmpty() || active.updatedAtEpochMs > _state.value.preset.updatedAtEpochMs)) {
                     _state.update { it.copy(preset = active) }
                 }
@@ -160,6 +179,7 @@ class EditorViewModel(
     fun addModule(type: ModuleType) {
         val current = _state.value
         val existing = current.activeModules
+        if (isLayoutFull(existing)) return
         val nextZ = (existing.maxOfOrNull { it.zIndex } ?: -1) + 1
         val bounds = defaultBoundsFor(type, existing.size)
         val newModule = ModuleInstance(
@@ -171,6 +191,16 @@ class EditorViewModel(
         )
         commitPresetChange(current.preset.withModules(current.activeProfile, existing + newModule))
         _state.update { it.copy(selectedModuleId = newModule.id, activePopup = null) }
+    }
+
+    /** Turns the cards borrowed from the other screen into this screen's own, editable layout. */
+    fun copyLayoutFromOtherScreen() {
+        val s = _state.value
+        if (!s.showsOtherScreensLayout) return
+        val copies = ProfileFallbackProjector.resolveModules(s.preset, s.activeProfile)
+            .map { it.copy(id = idGenerator()) }
+        commitPresetChange(s.preset.withModules(s.activeProfile, copies))
+        setStatusBanner("Layout copied. Changes here won't affect your other screen.")
     }
 
     fun beginGesture() {
@@ -274,6 +304,39 @@ class EditorViewModel(
         }
     }
 
+    /**
+     * Starts grouping: until the finger lifts, every change counts as one undo step and is saved
+     * once. Without this a single slider drag fills the whole undo history.
+     */
+    fun beginEditGroup() {
+        closeEditGroup()
+        editGroup = EditGroup.HELD
+    }
+
+    /** Ends grouping. A slider can report its last value just after the finger lifts. */
+    fun endEditGroup() {
+        if (editGroup != EditGroup.HELD) return
+        editGroup = EditGroup.SETTLING
+        saveGroupedChange()
+        editGroupSettleJob = activeScope.launch {
+            delay(EDIT_GROUP_SETTLE_MS)
+            closeEditGroup()
+        }
+    }
+
+    private fun closeEditGroup() {
+        editGroupSettleJob?.cancel()
+        editGroupSettleJob = null
+        saveGroupedChange()
+        editGroup = EditGroup.NONE
+        hasGroupUndoStep = false
+    }
+
+    private fun saveGroupedChange() {
+        unsavedGroupPreset?.let(::persistAsync)
+        unsavedGroupPreset = null
+    }
+
     fun nudgeSelected(dxDp: Float, dyDp: Float) {
         val s = _state.value
         val mod = s.selectedModule ?: return
@@ -310,6 +373,7 @@ class EditorViewModel(
     fun duplicateSelected() {
         val s = _state.value
         val mod = s.selectedModule ?: return
+        if (isLayoutFull(s.activeModules)) return
         val nextZ = (s.activeModules.maxOfOrNull { it.zIndex } ?: 0) + 1
         val copy = mod.copy(
             id = idGenerator(),
@@ -413,6 +477,7 @@ class EditorViewModel(
     }
 
     fun undo() {
+        closeEditGroup()
         val prev = undoStack.removeLastOrNull() ?: return
         redoStack.addLast(_state.value.preset)
         _state.update {
@@ -426,6 +491,7 @@ class EditorViewModel(
     }
 
     fun redo() {
+        closeEditGroup()
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.addLast(_state.value.preset)
         _state.update {
@@ -440,7 +506,10 @@ class EditorViewModel(
 
     fun switchPreset(presetId: String) {
         activeScope.launch {
-            presetRepository.setActivePreset(presetId)
+            if (!presetRepository.setActivePreset(presetId)) {
+                setStatusBanner(STORAGE_FAILED)
+                return@launch
+            }
             _state.update { it.copy(activePopup = null) }
         }
     }
@@ -448,17 +517,36 @@ class EditorViewModel(
     fun duplicateCurrentPreset() {
         activeScope.launch {
             val copy = presetRepository.duplicatePreset(_state.value.preset.id)
-            if (copy != null) {
-                presetRepository.setActivePreset(copy.id)
+            if (copy != null && presetRepository.setActivePreset(copy.id)) {
                 setStatusBanner("Duplicated as ${copy.name}")
+            } else {
+                setStatusBanner(STORAGE_FAILED)
             }
         }
     }
 
     fun deletePreset(presetId: String) {
         activeScope.launch {
-            presetRepository.deletePreset(presetId)
-            setStatusBanner("Preset deleted")
+            val deleted = presetRepository.getById(presetId) ?: return@launch
+            wasDeletedPresetActive = _state.value.preset.id == presetId
+            if (presetRepository.deletePreset(presetId) == null) {
+                setStatusBanner(STORAGE_FAILED)
+                return@launch
+            }
+            _state.update { it.copy(statusBanner = "Deleted ${deleted.name}", deletedPreset = deleted) }
+        }
+    }
+
+    fun undoDeletePreset() {
+        val deleted = _state.value.deletedPreset ?: return
+        setStatusBanner(null)
+        activeScope.launch {
+            if (presetRepository.restorePreset(deleted, activate = wasDeletedPresetActive)) {
+                setStatusBanner("Restored ${deleted.name}")
+            } else {
+                // Keep the offer open: this is the only copy left.
+                _state.update { it.copy(statusBanner = STORAGE_FAILED, deletedPreset = deleted) }
+            }
         }
     }
 
@@ -474,7 +562,7 @@ class EditorViewModel(
     suspend fun exportCurrentPresetJson(): String? = presetRepository.exportJson(_state.value.preset.id)
 
     fun setStatusBanner(message: String?) {
-        _state.update { it.copy(statusBanner = message) }
+        _state.update { it.copy(statusBanner = message, deletedPreset = null) }
     }
 
     private fun applyTransientBounds(
@@ -501,7 +589,8 @@ class EditorViewModel(
         } else {
             updated.copy(updatedAtEpochMs = maxOf(current.updatedAtEpochMs + 1L, System.currentTimeMillis()))
         }
-        pushUndo(current)
+        if (!hasGroupUndoStep) pushUndo(current)
+        hasGroupUndoStep = editGroup != EditGroup.NONE
         _state.update {
             it.copy(
                 preset = stamped,
@@ -509,7 +598,7 @@ class EditorViewModel(
                 canRedo = redoStack.isNotEmpty()
             )
         }
-        persistAsync(stamped)
+        if (editGroup == EditGroup.HELD) unsavedGroupPreset = stamped else persistAsync(stamped)
     }
 
     private fun pushUndo(snapshot: PresetConfig) {
@@ -521,7 +610,38 @@ class EditorViewModel(
     }
 
     private fun persistAsync(preset: PresetConfig) {
-        activeScope.launch { presetRepository.savePreset(preset) }
+        unsavedPreset = preset
+        activeScope.launch {
+            if (presetRepository.savePreset(preset) != null) {
+                if (unsavedPreset == preset) unsavedPreset = null
+            } else {
+                setStatusBanner(SAVE_FAILED)
+                keepTryingToSave()
+            }
+        }
+    }
+
+    /** The edit stays on screen, so save it as soon as there is room again. */
+    private fun keepTryingToSave() {
+        if (saveRetryJob?.isActive == true) return
+        saveRetryJob = activeScope.launch {
+            while (true) {
+                delay(SAVE_RETRY_MS)
+                val pending = unsavedPreset ?: return@launch
+                if (presetRepository.savePreset(pending) != null) {
+                    if (unsavedPreset == pending) unsavedPreset = null
+                    setStatusBanner("Your changes are saved.")
+                    return@launch
+                }
+            }
+        }
+    }
+
+    /** Holds the editor to the same limit as import, so every layout it saves can be shared. */
+    private fun isLayoutFull(modules: List<ModuleInstance>): Boolean {
+        if (modules.size < PresetJsonCodec.MAX_MODULES_PER_PROFILE) return false
+        setStatusBanner("A layout can hold up to ${PresetJsonCodec.MAX_MODULES_PER_PROFILE} cards. Remove one to add another.")
+        return true
     }
 
     private fun defaultBoundsFor(type: ModuleType, count: Int): ModuleBounds {
@@ -537,10 +657,18 @@ class EditorViewModel(
 
     private fun defaultConfigFor(type: ModuleType): ModuleConfig = when (type) {
         ModuleType.APP_FOLDER -> ModuleConfig(folderName = "Favorites")
+        ModuleType.WEB_SHORTCUTS -> ModuleConfig(title = "Web Shortcuts")
         else -> ModuleConfig()
     }
 
+    private enum class EditGroup { NONE, HELD, SETTLING }
+
     companion object {
         const val MAX_UNDO_STEPS = 25
+        private const val EDIT_GROUP_SETTLE_MS = 150L
+        private const val SAVE_RETRY_MS = 10_000L
+        private const val PRESET_LOAD_TIMEOUT_MS = 3_000L
+        internal const val SAVE_FAILED = "Couldn't save your change. Free up some storage and it will be saved."
+        internal const val STORAGE_FAILED = "That didn't work. Free up some storage and try again."
     }
 }

@@ -21,7 +21,8 @@ import com.glasscanvas.app.engine.WallpaperTouchGuard
 class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallback {
     private val renderer = CanvasSceneRenderer(
         context = context.applicationContext,
-        dockIconCache = (context.applicationContext as? GlassCanvasApp)?.dockIconCache
+        dockIconCache = (context.applicationContext as? GlassCanvasApp)?.dockIconCache,
+        onPhotoReady = ::invalidate
     )
     private var preset: PresetConfig? = null
     private var profile: ScreenProfile = ScreenProfile.COMPACT
@@ -92,7 +93,13 @@ class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallb
         val bgType = preset?.background?.type
         if (bgType != null && WallpaperTouchGuard.shouldRunContinuousLoop(bgType, hasRipple = false)) {
             invalidate()
-            Choreographer.getInstance().postFrameCallback(this)
+            val delayMs = WallpaperTouchGuard.frameDelayMs(
+                bgType = bgType,
+                hasRipple = false,
+                weather = telemetry.weather.snapshot,
+                isPowerSaving = telemetry.toggleState.powerSaverEnabled
+            )
+            Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
         } else {
             stopLoop()
         }

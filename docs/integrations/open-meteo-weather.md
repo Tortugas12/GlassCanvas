@@ -18,7 +18,8 @@ GET https://api.open-meteo.com/v1/forecast
 
 ## Caching, Rate-Limit & Failure Handling
 
-- **Refresh Cadence:** Minimum 30-minute cache TTL (persisted in DataStore/Room cache) so live wallpaper redraws never hit the network.
+- **Refresh Cadence:** Minimum 30-minute cache TTL so live wallpaper redraws never hit the network. The last forecast is saved in the app's no-backup folder and shown after a restart.
+- **Recovery:** A failed fetch is retried after 1 minute, doubling up to 15 minutes, and at once when the connection returns (`WeatherSync`). A rate-limit backoff is always waited out.
 - **Timeouts:** Connect timeout `8s`, read timeout `10s`.
 - **Error Handling:**
   - `429 Too Many Requests` / `503 Service Unavailable`: Preserve last cached weather snapshot, attach exponential backoff (`15m -> 30m -> 60m`), and show subtle stale indicator only if cache is `> 6h` old.

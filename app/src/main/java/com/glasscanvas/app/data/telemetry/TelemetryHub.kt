@@ -8,11 +8,12 @@ import com.glasscanvas.app.domain.model.ScreenProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 data class TelemetrySnapshot(
@@ -39,7 +40,8 @@ class TelemetryHub(
     val weatherRepository: WeatherRepository,
     val mediaSessionController: MediaSessionController,
     private val presetRepository: PresetRepository,
-    val systemToggleStateTracker: SystemToggleStateTracker? = null
+    val systemToggleStateTracker: SystemToggleStateTracker? = null,
+    private val networkAvailability: Flow<Boolean> = flowOf(true)
 ) {
     private val _snapshotFlow = MutableStateFlow(
         TelemetrySnapshot(
@@ -51,6 +53,8 @@ class TelemetryHub(
 
     private var activeClients = 0
     private var startupJob: Job? = null
+    @Volatile
+    private var mediaJob: Job? = null
     private var collectJob: Job? = null
     private var weatherSyncJob: Job? = null
 
@@ -63,8 +67,13 @@ class TelemetryHub(
         startupJob = appScope.launch(Dispatchers.IO) {
             runCatching { displayInspector.inspectCurrentDisplay() }
             runCatching { systemStatsProvider.start(appScope) }
-            runCatching { mediaSessionController.start() }
             runCatching { systemToggleStateTracker?.start() }
+        }
+
+        // Media state is confined to the main thread, where its callbacks are delivered.
+        mediaJob?.cancel()
+        mediaJob = appScope.launch(Dispatchers.Main) {
+            NotificationStore.isConnectedFlow.collect { mediaSessionController.restart() }
         }
 
         val toggleFlow: StateFlow<SystemToggleStateSnapshot> =
@@ -96,36 +105,13 @@ class TelemetryHub(
         }
 
         weatherSyncJob = appScope.launch {
-            combine(
+            val targets = combine(
                 presetRepository.activePresetFlow,
                 displayInspector.profileFlow
             ) { preset, displayProfile ->
                 resolveWeatherTarget(preset, displayProfile.activeProfile)
             }
-                .distinctUntilChanged()
-                .collect { target ->
-                    if (target == null) return@collect
-                    val lat = target.lat
-                    val lon = target.lon
-                    if (lat != null && lon != null) {
-                        weatherRepository.fetchForecast(
-                            latitude = lat,
-                            longitude = lon,
-                            locationName = target.city,
-                            useFahrenheit = target.useFahrenheit
-                        )
-                    } else if (target.city.isNotBlank()) {
-                        val firstCity = weatherRepository.searchCities(target.city).firstOrNull()
-                        if (firstCity != null) {
-                            weatherRepository.fetchForecast(
-                                latitude = firstCity.latitude,
-                                longitude = firstCity.longitude,
-                                locationName = firstCity.name,
-                                useFahrenheit = target.useFahrenheit
-                            )
-                        }
-                    }
-                }
+            WeatherSync(weatherRepository).run(targets, networkAvailability)
         }
     }
 
@@ -137,14 +123,18 @@ class TelemetryHub(
 
         startupJob?.cancel()
         startupJob = null
+        mediaJob?.cancel()
+        mediaJob = null
         collectJob?.cancel()
         collectJob = null
         weatherSyncJob?.cancel()
         weatherSyncJob = null
         appScope.launch(Dispatchers.IO) {
             runCatching { systemStatsProvider.stop() }
-            runCatching { mediaSessionController.stop() }
             runCatching { systemToggleStateTracker?.stop() }
+        }
+        appScope.launch(Dispatchers.Main) {
+            if (mediaJob == null) mediaSessionController.stop()
         }
     }
 

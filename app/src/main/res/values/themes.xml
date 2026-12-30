@@ -12,4 +12,9 @@
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.35</item>
     </style>
+
+    <style name="Theme.GlassCanvas.Message" parent="Theme.GlassCanvas.TranslucentSheet">
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

@@ -10,16 +10,21 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.glasscanvas.app.data.storageWrite
 import com.glasscanvas.app.engine.BalLaunchHelper
 import java.io.File
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import java.net.URLEncoder
 import java.util.ArrayDeque
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -80,7 +85,7 @@ class GlobalSearchEngine(
     suspend fun recordQuery(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
-        appContext.searchHistoryDataStore.edit { prefs ->
+        editHistory { prefs ->
             val current = prefs[KEY_RECENT_QUERIES]?.let(::decodeQueries).orEmpty()
             val updated = (listOf(trimmed) + current.filterNot { it.equals(trimmed, ignoreCase = true) })
                 .take(MAX_RECENT_QUERIES)
@@ -89,9 +94,11 @@ class GlobalSearchEngine(
     }
 
     suspend fun clearHistory() {
-        appContext.searchHistoryDataStore.edit { prefs ->
-            prefs.remove(KEY_RECENT_QUERIES)
-        }
+        editHistory { it.remove(KEY_RECENT_QUERIES) }
+    }
+
+    private suspend fun editHistory(transform: (MutablePreferences) -> Unit) {
+        storageWrite { appContext.searchHistoryDataStore.edit { transform(it) } }
     }
 
     fun launchWebSearchOrUrl(query: String): Boolean {
@@ -270,6 +277,10 @@ class GlobalSearchEngine(
         private const val MAX_MEDIASTORE_RESULTS = 20
         private const val MAX_BFS_RESULTS = 15
         private const val MAX_BFS_DEPTH = 3
+        private const val MAX_MATH_DEPTH = 64
+        private const val MAX_PLAIN_RESULT = 1e15
+        private const val MIN_PLAIN_RESULT = 1e-6
+        private const val SCIENTIFIC_DIGITS = 10
         private val KEY_RECENT_QUERIES = stringPreferencesKey("recent_search_queries_json")
         private val DOMAIN_TLD_REGEX = Regex(
             """^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(/.*)?$"""
@@ -329,10 +340,22 @@ class GlobalSearchEngine(
             val value = parser.parseExpressionOrNull() ?: return null
             if (parser.hasRemaining() || parser.binaryOpCount == 0) return null
             if (!value.isFinite()) return null
-            val bd = BigDecimal.valueOf(value)
+            return formatMathResult(value)
+        }
+
+        /** Powers reach sizes where plain digits would be endless, wrong or rounded to zero. */
+        private fun formatMathResult(value: Double): String {
+            val size = abs(value)
+            if (size != 0.0 && (size >= MAX_PLAIN_RESULT || size < MIN_PLAIN_RESULT)) {
+                return BigDecimal.valueOf(value)
+                    .round(MathContext(SCIENTIFIC_DIGITS))
+                    .stripTrailingZeros()
+                    .toString()
+            }
+            return BigDecimal.valueOf(value)
                 .setScale(8, RoundingMode.HALF_UP)
                 .stripTrailingZeros()
-            return bd.toPlainString()
+                .toPlainString()
         }
 
         private fun extensionBadgeFor(name: String): String {
@@ -348,6 +371,7 @@ class GlobalSearchEngine(
 
     private class MathParser(private val input: String) {
         private var pos = 0
+        private var depth = 0
         var binaryOpCount = 0
             private set
 
@@ -377,8 +401,9 @@ class GlobalSearchEngine(
                 skipWhitespace()
                 if (pos >= input.length) break
                 val op = input[pos]
-                if (op != '*' && op != '/') break
-                pos++
+                val isImpliedMultiply = op == '('
+                if (op != '*' && op != '/' && !isImpliedMultiply) break
+                if (!isImpliedMultiply) pos++
                 binaryOpCount++
                 val right = parseFactorOrNull() ?: return null
                 if (op == '/') {
@@ -392,6 +417,16 @@ class GlobalSearchEngine(
         }
 
         private fun parseFactorOrNull(): Double? {
+            if (depth >= MAX_MATH_DEPTH) return null
+            depth++
+            return try {
+                parseNestedFactorOrNull()
+            } finally {
+                depth--
+            }
+        }
+
+        private fun parseNestedFactorOrNull(): Double? {
             skipWhitespace()
             if (pos >= input.length) return null
             val ch = input[pos]
@@ -410,9 +445,19 @@ class GlobalSearchEngine(
                 skipWhitespace()
                 if (pos >= input.length || input[pos] != ')') return null
                 pos++
-                return inner
+                return parsePowerOrNull(inner)
             }
-            return parseNumberOrNull()
+            return parseNumberOrNull()?.let(::parsePowerOrNull)
+        }
+
+        /** Powers bind tighter than a leading minus and group from the right: -2^2 is -4. */
+        private fun parsePowerOrNull(base: Double): Double? {
+            skipWhitespace()
+            if (pos >= input.length || input[pos] != '^') return base
+            pos++
+            binaryOpCount++
+            val exponent = parseFactorOrNull() ?: return null
+            return base.pow(exponent)
         }
 
         private fun parseNumberOrNull(): Double? {
@@ -428,12 +473,22 @@ class GlobalSearchEngine(
                 } else if (c == '.' && !hasDot) {
                     hasDot = true
                     pos++
+                } else if (c == ',' && !hasDot && isThousandsSeparator(start)) {
+                    pos++
                 } else {
                     break
                 }
             }
             if (!hasDigit) return null
-            return input.substring(start, pos).toDoubleOrNull()
+            return input.substring(start, pos).replace(",", "").toDoubleOrNull()
+        }
+
+        /** A comma counts only between groups of three digits, as in 1,000,000. */
+        private fun isThousandsSeparator(numberStart: Int): Boolean {
+            val firstComma = input.indexOf(',', numberStart)
+            val hasValidStart = firstComma - numberStart in 1..3 && (pos - firstComma) % 4 == 0
+            val group = input.drop(pos + 1).takeWhile { it.isDigit() }
+            return hasValidStart && group.length == 3
         }
 
         private fun skipWhitespace() {

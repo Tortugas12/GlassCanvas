@@ -13,12 +13,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -36,6 +38,7 @@ import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
+import com.glasscanvas.app.ui.sheets.SheetColors
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -111,8 +114,9 @@ class EditorActivity : ComponentActivity() {
             app.displayInspector.observeFoldingFeatures(this@EditorActivity).collect { }
         }
 
+        val colorScheme = SheetColors.Dark.toMaterialColorScheme()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = colorScheme) {
                 EditorScreen(
                     app = app,
                     viewModel = viewModel,
@@ -196,11 +200,16 @@ private fun EditorScreen(
         }
     }
 
-    LaunchedEffect(state.statusBanner) {
-        if (state.statusBanner != null) {
-            delay(3_200L)
+    LaunchedEffect(state.statusBanner, state.deletedPreset) {
+        state.statusBanner?.let { banner ->
+            delay(bannerDurationMs(banner, hasUndo = state.deletedPreset != null))
             viewModel.setStatusBanner(null)
         }
+    }
+
+    if (!state.isPresetLoaded) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+        return
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -221,7 +230,8 @@ private fun EditorScreen(
             onBeginGesture = viewModel::beginGesture,
             onDragSelected = viewModel::dragSelected,
             onResizeSelected = viewModel::resizeSelected,
-            onEndGesture = viewModel::endGesture
+            onEndGesture = viewModel::endGesture,
+            onCopyLayoutHere = viewModel::copyLayoutFromOtherScreen
         )
 
         FloatingToolPill(
@@ -246,6 +256,8 @@ private fun EditorScreen(
         )
 
         val selected = state.selectedModule
+        // One undo step per slider drag, however many values it passes through.
+        val groupedEdits = Modifier.trackPress(viewModel::beginEditGroup, viewModel::endEditGroup)
         when (state.activePopup) {
             ActivePopup.ADD_MODULE -> AddModulePopup(
                 activeModules = state.activeModules,
@@ -259,7 +271,7 @@ private fun EditorScreen(
                 onUpdateBackground = viewModel::updateBackground,
                 onPickPhoto = onPickPhoto,
                 onDismiss = { viewModel.openPopup(null) },
-                modifier = Modifier.align(Alignment.Center)
+                modifier = groupedEdits.align(Alignment.Center)
             )
             ActivePopup.THEME -> ThemePopup(
                 theme = state.preset.theme,
@@ -268,7 +280,7 @@ private fun EditorScreen(
                 onApplyThemePack = viewModel::applyThemePack,
                 onResetAllCardsToGlobal = viewModel::resetAllOverridesToGlobalTheme,
                 onDismiss = { viewModel.openPopup(null) },
-                modifier = Modifier.align(Alignment.Center)
+                modifier = groupedEdits.align(Alignment.Center)
             )
             ActivePopup.PRESETS -> PresetsPopup(
                 presets = state.presets,
@@ -308,24 +320,42 @@ private fun EditorScreen(
                     onApplyTextToAll = viewModel::applySelectedTextToAll,
                     onResetToGlobal = viewModel::resetSelectedToGlobalTheme,
                     onDismiss = { viewModel.openPopup(null) },
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = groupedEdits.align(Alignment.Center)
                 )
             }
             null -> Unit
         }
 
         state.statusBanner?.let { banner ->
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
+                    .padding(top = 48.dp, start = 16.dp, end = 16.dp)
                     .background(Color(0xE6000000), RoundedCornerShape(16.dp))
                     .border(1.dp, Color.White, RoundedCornerShape(16.dp))
                     .clickable { viewModel.setStatusBanner(null) }
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Text(text = banner, color = Color.White, fontSize = 13.sp)
+                Text(
+                    text = banner,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (state.deletedPreset != null) {
+                    TextButton(onClick = viewModel::undoDeletePreset) {
+                        Text(text = "Undo", color = Color(0xFF7DD3FC), fontWeight = FontWeight.Bold, softWrap = false)
+                    }
+                }
             }
         }
     }
+}
+
+/** Long enough to read the message, or to decide on an Undo. */
+internal fun bannerDurationMs(banner: String, hasUndo: Boolean): Long = when {
+    hasUndo -> 8_000L
+    banner.length > 40 -> 6_500L
+    else -> 3_200L
 }

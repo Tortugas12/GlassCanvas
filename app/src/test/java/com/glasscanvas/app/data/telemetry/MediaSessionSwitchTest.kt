@@ -67,9 +67,13 @@ class MediaSessionSwitchTest {
 
     private class FakeBackend : MediaSessionBackend {
         var sessions: List<MediaControllerHandle> = emptyList()
+        var accessGranted = true
+        var startCalls = 0
         private var listener: ((List<MediaControllerHandle>) -> Unit)? = null
 
         override fun startObserving(onSessionsChanged: (List<MediaControllerHandle>) -> Unit): Boolean {
+            if (!accessGranted) return false
+            startCalls += 1
             listener = onSessionsChanged
             return true
         }
@@ -201,5 +205,33 @@ class MediaSessionSwitchTest {
         backend.notifySessions(listOf(ytMusic))
         assertEquals("com.google.android.apps.youtube.music", controller.mediaFlow.value.packageName)
         assertTrue(controller.mediaFlow.value.isPlaying)
+    }
+
+    @Test
+    fun `media shows up once notification access connects and survives a repeated restart`() = runTest {
+        val player = FakeMediaControllerHandle("tok", "com.spotify.music", "Song", "Artist", isPlaying = true)
+        val backend = FakeBackend().apply {
+            sessions = listOf(player)
+            accessGranted = false
+        }
+        val controller = MediaSessionController(
+            backend = backend,
+            mediaBackgroundWaker = FakeWaker(),
+            scope = this,
+            clockMs = { 1_000L }
+        )
+
+        controller.start()
+        assertFalse(controller.mediaFlow.value.hasActiveSession)
+
+        backend.accessGranted = true
+        controller.restart()
+        assertEquals("Song", controller.mediaFlow.value.title)
+
+        controller.restart()
+        assertEquals(2, backend.startCalls)
+        player.title = "Next song"
+        player.emitMetadataChange()
+        assertEquals("Next song", controller.mediaFlow.value.title)
     }
 }

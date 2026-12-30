@@ -23,9 +23,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,11 +41,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.prefs.NoteCheckItem
+import com.glasscanvas.app.data.prefs.NoteDraft
 import com.glasscanvas.app.data.prefs.PinnedNote
 import com.glasscanvas.app.domain.model.ThemeConfig
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class NotesSheetActivity : ComponentActivity() {
@@ -53,9 +59,21 @@ class NotesSheetActivity : ComponentActivity() {
         ForegroundOverlayTracker.onOverlayResumed(System.identityHashCode(this))
     }
 
+    /** What is in the editor right now, or `null` when nothing is being written. */
+    private var currentDraft: NoteDraft? = null
+    private var isDraftLoaded = false
+
     override fun onPause() {
+        // This sheet is destroyed as soon as it is left, so store the text before that happens.
+        persistDraft()
         ForegroundOverlayTracker.onOverlayPaused(System.identityHashCode(this))
         super.onPause()
+    }
+
+    private fun persistDraft() {
+        if (!isDraftLoaded) return
+        val draft = currentDraft
+        app.applicationScope.launch { app.pinnedNotesStore.saveDraft(draft) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,14 +87,44 @@ class NotesSheetActivity : ComponentActivity() {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val notes by app.pinnedNotesStore.notesFlow.collectAsState(initial = emptyList())
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val scope = rememberCoroutineScope()
 
             var isComposing by rememberSaveable { mutableStateOf(false) }
+            var isSaving by remember { mutableStateOf(false) }
             var editingId by rememberSaveable { mutableStateOf<String?>(null) }
             var titleDraft by rememberSaveable { mutableStateOf("") }
             var bodyDraft by rememberSaveable { mutableStateOf("") }
             var checklistDraft by rememberSaveable { mutableStateOf("") }
+
+            // The note deleted last and the place it had in the list.
+            var deletedNote by remember { mutableStateOf<IndexedValue<PinnedNote>?>(null) }
+            LaunchedEffect(deletedNote) {
+                if (deletedNote != null) {
+                    delay(UNDO_VISIBLE_MS)
+                    deletedNote = null
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                val stored = app.pinnedNotesStore.loadDraft()
+                if (stored != null && !isComposing) {
+                    editingId = stored.editingId
+                    titleDraft = stored.title
+                    bodyDraft = stored.body
+                    checklistDraft = stored.checklist
+                    isComposing = true
+                    currentDraft = stored
+                }
+                isDraftLoaded = true
+            }
+
+            val draft = if (isComposing) NoteDraft(editingId, titleDraft, bodyDraft, checklistDraft) else null
+            SideEffect { currentDraft = draft }
+            LaunchedEffect(draft) {
+                delay(DRAFT_SAVE_DELAY_MS)
+                persistDraft()
+            }
 
             fun resetEditor() {
                 editingId = null
@@ -109,12 +157,12 @@ class NotesSheetActivity : ComponentActivity() {
                 ) {
                     if (isComposing) {
                         val fieldColors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = sheetInk(),
+                            unfocusedTextColor = sheetInk(),
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = Color(0x55FFFFFF),
+                            unfocusedBorderColor = sheetInk(0x55 / 255f),
                             focusedLabelColor = accentColor,
-                            unfocusedLabelColor = Color(0xB3FFFFFF)
+                            unfocusedLabelColor = sheetInk(0xB3 / 255f)
                         )
                         OutlinedTextField(
                             value = titleDraft,
@@ -158,22 +206,51 @@ class NotesSheetActivity : ComponentActivity() {
                                     body = bodyDraft.trim(),
                                     checklist = checkItems
                                 )
+                                isSaving = true
                                 scope.launch {
-                                    app.pinnedNotesStore.upsertNote(note)
-                                    resetEditor()
+                                    // Finish the write even if the sheet closes meanwhile.
+                                    val saved = app.applicationScope.async {
+                                        app.pinnedNotesStore.upsertNote(note)
+                                    }.await()
+                                    isSaving = false
+                                    if (saved) resetEditor() else showSaveFailed()
                                 }
                             },
+                            enabled = !isSaving,
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Save Note", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
+                            Text("Save Note", color = LocalSheetColors.current.onAccent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    deletedNote?.let { (index, note) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(sheetInk(0x1E / 255f), RoundedCornerShape(14.dp))
+                                .padding(start = 12.dp)
+                        ) {
+                            Text(
+                                text = "Deleted “${note.title}”",
+                                color = sheetInk(),
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                deletedNote = null
+                                app.applicationScope.launch { app.pinnedNotesStore.restoreNote(note, index) }
+                            }) {
+                                Text("Undo", color = accentColor, fontWeight = FontWeight.Bold, softWrap = false)
+                            }
                         }
                     }
 
                     if (notes.isEmpty() && !isComposing) {
                         Text(
                             text = "No pinned notes yet — tap + Note to add a quick note or checklist.",
-                            color = Color(0xB3FFFFFF),
+                            color = sheetInk(0xB3 / 255f),
                             fontSize = 13.sp,
                             modifier = Modifier.padding(vertical = 16.dp)
                         )
@@ -184,8 +261,8 @@ class NotesSheetActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0x1EFFFFFF), RoundedCornerShape(14.dp))
-                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                .background(sheetInk(0x1E / 255f), RoundedCornerShape(14.dp))
+                                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -195,7 +272,7 @@ class NotesSheetActivity : ComponentActivity() {
                             ) {
                                 Text(
                                     text = note.title,
-                                    color = Color.White,
+                                    color = sheetInk(),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
@@ -212,13 +289,14 @@ class NotesSheetActivity : ComponentActivity() {
                                     Text("Edit", color = accentColor, fontSize = 12.sp)
                                 }
                                 TextButton(onClick = {
-                                    scope.launch { app.pinnedNotesStore.deleteNote(note.id) }
+                                    deletedNote = IndexedValue(notes.indexOf(note), note)
+                                    app.applicationScope.launch { app.pinnedNotesStore.deleteNote(note.id) }
                                 }) {
-                                    Text("Delete", color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                                    Text("Delete", color = sheetTone(Color(0xFFFCA5A5)), fontSize = 12.sp)
                                 }
                             }
                             if (note.body.isNotBlank()) {
-                                Text(text = note.body, color = Color(0xD9FFFFFF), fontSize = 13.sp)
+                                Text(text = note.body, color = sheetInk(0xD9 / 255f), fontSize = 13.sp)
                             }
                             note.checklist.forEach { item ->
                                 Row(
@@ -240,13 +318,13 @@ class NotesSheetActivity : ComponentActivity() {
                                         },
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = accentColor,
-                                            uncheckedColor = Color(0x99FFFFFF),
-                                            checkmarkColor = Color(0xFF0A0F1A)
+                                            uncheckedColor = sheetInk(0x99 / 255f),
+                                            checkmarkColor = LocalSheetColors.current.onAccent
                                         )
                                     )
                                     Text(
                                         text = item.text,
-                                        color = if (item.checked) Color(0x88FFFFFF) else Color.White,
+                                        color = if (item.checked) sheetInk(0x88 / 255f) else sheetInk(),
                                         fontSize = 13.sp,
                                         textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None
                                     )
@@ -257,5 +335,10 @@ class NotesSheetActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val DRAFT_SAVE_DELAY_MS = 400L
+        const val UNDO_VISIBLE_MS = 10_000L
     }
 }

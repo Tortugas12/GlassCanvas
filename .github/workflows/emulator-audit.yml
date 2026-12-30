@@ -1,0 +1,109 @@
+name: Emulator Audit
+# Audit harness only. Which suites/devices run is chosen in audit/run.json.
+on:
+  push:
+    branches: ['claude/determined-albattani-3p4mle']
+    paths: ['audit/run.json']
+permissions:
+  contents: read
+concurrency:
+  group: emulator-audit
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: p
+        run: |
+          echo "matrix=$(jq -c '{include: .jobs}' audit/run.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build app
+        run: |
+          mkdir -p out/apks out/baseline
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease 2>&1 | tee out/baseline/gradle.log
+          cp app/build/outputs/apk/debug/*.apk out/apks/app-debug.apk
+          cp app/build/reports/lint-results-debug.* out/baseline/ || true
+          python3 audit/driver/junit_summary.py app/build/test-results/testDebugUnitTest > out/baseline/unit-tests.json
+      - name: Build the app at compare_with, if run.json names a commit
+        run: |
+          REF=$(jq -r '.compare_with // empty' audit/run.json)
+          [ -z "$REF" ] && exit 0
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "compare_with must be a full commit id"; exit 1; }
+          git fetch -q --depth 1 origin "$REF" && git worktree add -q ../base "$REF"
+          (cd ../base && chmod +x gradlew && ./gradlew assembleDebug)
+          cp ../base/app/build/outputs/apk/debug/*.apk out/apks/app-base.apk
+      - name: Sign release with throwaway key, build helper app
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore throwaway.jks -storepass auditaudit -alias a -keyalg RSA -validity 30 -dname CN=audit
+          $BT/zipalign -f -P 16 4 app/build/outputs/apk/release/*.apk rel.apk
+          $BT/apksigner sign --ks throwaway.jks --ks-pass pass:auditaudit --out out/apks/app-release.apk rel.apk
+          bash audit/helper-app/build.sh "$BT" throwaway.jks out/apks/helper.apk
+          ls -l out/apks | tee out/baseline/apk-sizes.txt
+          $BT/aapt2 dump badging out/apks/app-release.apk > out/baseline/badging.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: apks, path: out/apks, retention-days: 7 }
+      - uses: actions/upload-artifact@v7
+        with: { name: evidence-baseline, path: out/baseline, retention-days: 7 }
+
+  emulate:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.device }} / ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: apks, path: apks }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: python3 -m venv venv && venv/bin/pip -q install pillow
+      - name: Boot emulator
+        run: bash audit/driver/boot.sh '${{ matrix.device }}'
+      - name: Run suite
+        run: venv/bin/python audit/driver/run.py --suite '${{ matrix.suite }}' --device '${{ matrix.device }}' --apks apks --out 'evidence/${{ matrix.device }}/${{ matrix.suite }}'
+      - if: always()
+        run: mkdir -p 'evidence/${{ matrix.device }}/${{ matrix.suite }}' && tail -c 200000 emulator.log > 'evidence/${{ matrix.device }}/${{ matrix.suite }}/emulator.log' || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'evidence-${{ matrix.device }}-${{ matrix.suite }}', path: evidence, retention-days: 7 }
+
+  publish:
+    needs: [build, emulate]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { pattern: 'evidence-*', path: dl }
+      - name: Push to audit-evidence only
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          URL="https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git clone -q --depth 1 -b audit-evidence "$URL" ev || { git init -q -b audit-evidence ev; git -C ev remote add origin "$URL"; }
+          D=ev/run-${{ github.run_number }}; mkdir -p "$D"
+          for a in dl/evidence-*; do
+            if [ "$a" = dl/evidence-baseline ]; then cp -r "$a" "$D/baseline"; else cp -r "$a"/. "$D/"; fi
+          done
+          echo '${{ github.sha }}' > "$D/COMMIT"
+          cd ev; git config user.name audit-bot; git config user.email audit-bot@users.noreply.github.com
+          git add -A; git commit -qm "Evidence for run ${{ github.run_number }}"; git push -q origin HEAD:audit-evidence

@@ -141,7 +141,7 @@ class SystemStatsSheetActivity : ComponentActivity() {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
             val title = if (module?.type == ModuleType.BATTERY_CARD) "Battery & System" else "System Stats"
             val state = SystemStatsSheetMapper.map(telemetry.systemStats)
@@ -210,8 +210,8 @@ private fun MetricBarCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0x20FFFFFF), RoundedCornerShape(14.dp))
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+            .background(sheetInk(0x20 / 255f), RoundedCornerShape(14.dp))
+            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
             .padding(12.dp)
     ) {
         Row(
@@ -219,16 +219,16 @@ private fun MetricBarCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(text = label, color = Color(0xB3FFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(text = label, color = sheetInk(0xB3 / 255f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             if (detail != null) {
-                Text(text = detail, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                Text(text = detail, color = sheetInk(0xCC / 255f), fontSize = 12.sp)
             }
         }
-        Text(text = headline, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = headline, color = sheetInk(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         LinearProgressIndicator(
             progress = { progress },
             color = accentColor,
-            trackColor = Color(0x2EFFFFFF),
+            trackColor = sheetInk(0x2E / 255f),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -246,11 +246,11 @@ private fun StatusChipCard(
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
-            .background(Color(0x1CFFFFFF), RoundedCornerShape(14.dp))
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+            .background(sheetInk(0x1C / 255f), RoundedCornerShape(14.dp))
+            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
             .padding(12.dp)
     ) {
-        Text(text = label, color = Color(0xB3FFFFFF), fontSize = 12.sp)
-        Text(text = value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = label, color = sheetInk(0xB3 / 255f), fontSize = 12.sp)
+        Text(text = value, color = sheetInk(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

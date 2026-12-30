@@ -13,10 +13,11 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
-import android.widget.Toast
+import androidx.core.net.toUri
 import com.glasscanvas.app.domain.model.UtilityAction
 import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.GlassWallpaperService
+import com.glasscanvas.app.engine.showMessage
 import com.glasscanvas.app.ui.editor.EditorActivity
 import java.util.concurrent.Executors
 
@@ -82,7 +83,7 @@ class DockUtilityExecutor(
                     )
                     audio != null
                 }.getOrDefault(false)
-                if (!adjusted) showToast("Volume panel unavailable")
+                if (!adjusted) showMessage(appContext, "Volume panel unavailable")
                 adjusted
             }
         }
@@ -231,8 +232,9 @@ class DockUtilityExecutor(
             }
             return true
         }
-        return launchActivity(
-            intent = Intent(Settings.ACTION_DISPLAY_SETTINGS),
+        return launchWithFallback(
+            primary = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${appContext.packageName}".toUri()),
+            fallback = Intent(Settings.ACTION_DISPLAY_SETTINGS),
             failureMessage = "Display settings unavailable"
         )
     }
@@ -275,12 +277,12 @@ class DockUtilityExecutor(
     private fun toggleFlashlight(): Boolean {
         val manager = cameraManager
         if (manager == null) {
-            showToast("Flashlight unavailable")
+            showMessage(appContext, "Flashlight unavailable")
             return false
         }
         val cameraId = findFlashCameraId(manager)
         if (cameraId == null) {
-            showToast("Flashlight unavailable on this device")
+            showMessage(appContext, "Flashlight unavailable on this device")
             return false
         }
         val nextState = !torchEnabled
@@ -291,7 +293,7 @@ class DockUtilityExecutor(
             true
         }.getOrDefault(false)
         if (!ok) {
-            showToast("Unable to toggle flashlight")
+            showMessage(appContext, "Unable to toggle flashlight")
         }
         return ok
     }
@@ -320,13 +322,7 @@ class DockUtilityExecutor(
 
     private fun launchActivity(intent: Intent, failureMessage: String): Boolean {
         val ok = BalLaunchHelper.startActivitySafely(appContext, intent)
-        if (!ok) showToast(failureMessage)
+        if (!ok) showMessage(appContext, failureMessage)
         return ok
-    }
-
-    private fun showToast(message: String) {
-        mainHandler.post {
-            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
-        }
     }
 }

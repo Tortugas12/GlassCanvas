@@ -103,6 +103,7 @@ object LauncherOverlayTracker {
 
     const val REASON_NOT_CONNECTED = "Not enabled"
     const val REASON_HOME = "Home screen"
+    const val REASON_HOME_UNKNOWN = "Home app unknown"
 }
 
 data class TouchGuardDiagnostics(

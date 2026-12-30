@@ -9,6 +9,7 @@ import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.GlassWallpaperService
+import com.glasscanvas.app.engine.showMessage
 import java.net.URI
 import java.util.concurrent.Executors
 
@@ -109,6 +110,7 @@ class QuickDockResolver(context: Context) {
         }
     }
 
+    /** Opens [item], or tells the user why nothing opened. */
     fun launchDockItem(
         context: Context,
         item: DockItem,
@@ -119,6 +121,34 @@ class QuickDockResolver(context: Context) {
         profileName: String? = null,
         originX: Float = 0.5f,
         originY: Float = 0.5f
+    ): Boolean {
+        val isOpened = openDockItem(
+            context = context,
+            item = item,
+            utilityExecutor = utilityExecutor,
+            shizukuBridge = shizukuBridge,
+            vpnActive = vpnActive,
+            moduleId = moduleId,
+            profileName = profileName,
+            originX = originX,
+            originY = originY
+        )
+        if (!isOpened) {
+            launchFailureMessage(item)?.let { showMessage(appContext, it) }
+        }
+        return isOpened
+    }
+
+    private fun openDockItem(
+        context: Context,
+        item: DockItem,
+        utilityExecutor: DockUtilityExecutor?,
+        shizukuBridge: ShizukuBridge?,
+        vpnActive: Boolean,
+        moduleId: String?,
+        profileName: String?,
+        originX: Float,
+        originY: Float
     ): Boolean {
         if (item.itemType == DockItemType.QS_TILE) {
             return launchQsTile(
@@ -178,8 +208,8 @@ class QuickDockResolver(context: Context) {
         if (component != null && shizukuBridge?.status() == ShizukuStatus.READY) {
             shellExecutor.execute {
                 val ok = shizukuBridge.clickQsTile(component)
-                if (!ok) {
-                    launchQsTileFallback(context, hostPkg, vpnActive)
+                if (!ok && !launchQsTileFallback(context, hostPkg, vpnActive)) {
+                    launchFailureMessage(item)?.let { showMessage(appContext, it) }
                 }
             }
             return true
@@ -221,6 +251,17 @@ class QuickDockResolver(context: Context) {
             RegexOption.IGNORE_CASE
         )
         private val SCHEME_PREFIX_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:.*""")
+
+        /** `null` for items that already report their own failures. */
+        internal fun launchFailureMessage(item: DockItem): String? = when (item.itemType) {
+            DockItemType.UTILITY -> null
+            DockItemType.APP,
+            DockItemType.QS_TILE -> {
+                val name = item.label.ifBlank { "This app" }
+                "$name can't be opened. It may have been removed or turned off."
+            }
+            else -> "${item.label.ifBlank { "This shortcut" }} can't be opened."
+        }
 
         fun isDeepLinkUri(raw: String): Boolean {
             val trimmed = raw.trim()

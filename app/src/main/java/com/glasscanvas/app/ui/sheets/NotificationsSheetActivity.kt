@@ -87,7 +87,7 @@ class NotificationsSheetActivity : ComponentActivity() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Notification access is not enabled yet.",
-                            color = Color(0xCCFFFFFF),
+                            color = sheetInk(0xCC / 255f),
                             fontSize = 14.sp
                         )
                         Button(
@@ -100,7 +100,7 @@ class NotificationsSheetActivity : ComponentActivity() {
                 } else if (groups.isEmpty()) {
                     Text(
                         text = "You're all caught up.",
-                        color = Color(0xB3FFFFFF),
+                        color = sheetInk(0xB3 / 255f),
                         fontSize = 14.sp,
                         modifier = Modifier.padding(vertical = 20.dp)
                     )
@@ -144,8 +144,8 @@ private fun NotificationGroupsList(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                    .background(sheetInk(0x1F / 255f), RoundedCornerShape(14.dp))
+                    .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                     .padding(12.dp)
             ) {
                 Row(
@@ -157,12 +157,13 @@ private fun NotificationGroupsList(
                 ) {
                     Text(
                         text = "${group.appLabel} (${group.count})",
-                        color = Color.White,
+                        color = sheetInk(),
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { onDismissGroup(group) }) {
-                        Text(text = "Clear", color = Color(0xFFF87171), fontSize = 12.sp)
+                        Text(text = "Clear", color = sheetTone(Color(0xFFF87171)), fontSize = 12.sp, softWrap = false)
                     }
                 }
 
@@ -187,10 +188,10 @@ private fun NotificationGroupsList(
                                         .padding(10.dp)
                                 ) {
                                     if (item.title.isNotBlank()) {
-                                        Text(text = item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(text = item.title, color = sheetInk(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                     }
                                     if (item.text.isNotBlank()) {
-                                        Text(text = item.text, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                        Text(text = item.text, color = sheetInk(0xCC / 255f), fontSize = 12.sp)
                                     }
                                 }
                             }

@@ -163,7 +163,7 @@ class MediaHubSheetActivity : ComponentActivity() {
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val prefs by app.displayPreferences.snapshotFlow.collectAsState(initial = EditorDisplayPrefsSnapshot())
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val media = telemetry.media
             val state = MediaHubSheetMapper.map(media)
 
@@ -211,14 +211,14 @@ class MediaHubSheetActivity : ComponentActivity() {
                             val selected = appInfo.packageName == media.packageName
                             Text(
                                 text = appInfo.displayName,
-                                color = if (selected) accentColor else Color.White,
+                                color = if (selected) accentColor else sheetInk(),
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) accentColor.copy(alpha = 0.28f) else Color(0x1EFFFFFF))
-                                    .border(1.dp, if (selected) accentColor else Color(0x38FFFFFF), RoundedCornerShape(14.dp))
+                                    .background(if (selected) accentColor.copy(alpha = 0.28f) else sheetInk(0x1E / 255f))
+                                    .border(1.dp, if (selected) accentColor else sheetInk(0x38 / 255f), RoundedCornerShape(14.dp))
                                     .clickable {
                                         lifecycleScope.launch {
                                             app.displayPreferences.setLastMediaPackage(appInfo.packageName)
@@ -236,7 +236,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0x16FFFFFF))
+                                    .background(sheetInk(0x16 / 255f))
                                     .border(1.dp, accentColor.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                                     .clickable { showManageDialog = true }
                                     .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -249,8 +249,8 @@ class MediaHubSheetActivity : ComponentActivity() {
                         modifier = Modifier
                             .size(152.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0x26FFFFFF))
-                            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
+                            .background(sheetInk(0x26 / 255f))
+                            .border(1.dp, sheetInk(0x40 / 255f), RoundedCornerShape(18.dp))
                     ) {
                         val art = media.albumArt
                         if (art != null) {
@@ -272,7 +272,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                     ) {
                         Text(
                             text = state.title,
-                            color = Color.White,
+                            color = sheetInk(),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -280,7 +280,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                         )
                         Text(
                             text = state.subtitle,
-                            color = Color(0xCCFFFFFF),
+                            color = sheetInk(0xCC / 255f),
                             fontSize = 13.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -317,7 +317,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                                 colors = SliderDefaults.colors(
                                     thumbColor = accentColor,
                                     activeTrackColor = accentColor,
-                                    inactiveTrackColor = Color(0x38FFFFFF)
+                                    inactiveTrackColor = sheetInk(0x38 / 255f)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -329,13 +329,13 @@ class MediaHubSheetActivity : ComponentActivity() {
                             ) {
                                 Text(
                                     text = MediaHubSheetMapper.formatDuration(shownPositionMs),
-                                    color = Color(0xCCFFFFFF),
+                                    color = sheetInk(0xCC / 255f),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = MediaHubSheetMapper.formatDuration(media.durationMs),
-                                    color = Color(0x99FFFFFF),
+                                    color = sheetInk(0x99 / 255f),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -349,8 +349,8 @@ class MediaHubSheetActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val transportColors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color.White,
-                            disabledContentColor = Color(0x55FFFFFF)
+                            contentColor = sheetInk(),
+                            disabledContentColor = sheetInk(0x55 / 255f)
                         )
                         OutlinedButton(
                             onClick = { app.mediaSessionController.skipToPrevious() },
@@ -389,7 +389,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                             Icon(
                                 imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = state.playPauseLabel,
-                                tint = Color(0xFF0A0F1A),
+                                tint = LocalSheetColors.current.onAccent,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -426,7 +426,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                         OutlinedButton(
                             onClick = { openPlayer(media.packageName) },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Open Player", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                        ) { Text("Open Player", color = sheetInk(), fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -437,7 +437,7 @@ class MediaHubSheetActivity : ComponentActivity() {
                     visibleApps = mediaApps,
                     hiddenPackages = prefs.hiddenMediaPackages,
                     installedApps = installedApps,
-                    accentColor = accentColor,
+                    accentColor = Color(theme.accentArgb.toInt()),
                     onUpdatePinned = { updated -> lifecycleScope.launch { app.displayPreferences.setPinnedMediaPackages(updated) } },
                     onUpdateHidden = { updated -> lifecycleScope.launch { app.displayPreferences.setHiddenMediaPackages(updated) } },
                     onDismiss = { showManageDialog = false }

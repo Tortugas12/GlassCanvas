@@ -236,10 +236,12 @@ private fun DiagnosticsReadoutRow(
             text = "Zoom live: $lastZoomStr  •  Peak: $peakZoomStr",
             color = Color.White,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
         )
         Text(
             text = "Reset",
+            softWrap = false,
             color = Color(0xFF7DD3FC),
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,

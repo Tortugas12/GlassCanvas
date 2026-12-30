@@ -20,12 +20,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
+
+internal val ADDABLE_CARDS = listOf(
+    ModuleType.CLOCK to "Clock & Date",
+    ModuleType.WEATHER to "Weather (Open-Meteo)",
+    ModuleType.SYSTEM_STATS to "System Stats (Battery/RAM/Storage)",
+    ModuleType.BATTERY_CARD to "Battery Ring & Wattage",
+    ModuleType.MEDIA_PLAYER to "Media Player Controls",
+    ModuleType.NOTIFICATIONS to "Notifications Feed",
+    ModuleType.QUICK_DOCK to "Quick Dock",
+    ModuleType.APP_FOLDER to "App Folder",
+    ModuleType.WEB_SHORTCUTS to "Web Shortcuts",
+    ModuleType.CALENDAR_DATE to "Calendar Day Card",
+    ModuleType.GLOBAL_SEARCH to "Global Search Bar"
+)
 
 @Composable
 fun GlassPopupContainer(
@@ -51,9 +70,15 @@ fun GlassPopupContainer(
                 .fillMaxWidth()
                 .padding(bottom = 8.dp)
         ) {
-            Text(text = title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
             TextButton(onClick = onDismiss) {
-                Text(text = "Done", color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold)
+                Text(text = "Done", color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold, softWrap = false)
             }
         }
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -70,18 +95,6 @@ fun AddModulePopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val entries = listOf(
-        ModuleType.CLOCK to "Clock & Date",
-        ModuleType.WEATHER to "Weather (Open-Meteo)",
-        ModuleType.SYSTEM_STATS to "System Stats (Battery/RAM/Storage)",
-        ModuleType.BATTERY_CARD to "Battery Ring & Wattage",
-        ModuleType.MEDIA_PLAYER to "Media Player Controls",
-        ModuleType.NOTIFICATIONS to "Notifications Feed",
-        ModuleType.QUICK_DOCK to "Quick Dock",
-        ModuleType.APP_FOLDER to "App Folder",
-        ModuleType.CALENDAR_DATE to "Calendar Day Card",
-        ModuleType.GLOBAL_SEARCH to "Global Search Bar"
-    )
     GlassPopupContainer(title = "Manage Cards", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (activeModules.isNotEmpty()) {
@@ -113,7 +126,14 @@ fun AddModulePopup(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { onRemoveModule(mod.id) }) {
+                        TextButton(
+                            onClick = { onRemoveModule(mod.id) },
+                            modifier = Modifier.clearAndSetSemantics {
+                                role = Role.Button
+                                contentDescription = "Remove $label"
+                                onClick { onRemoveModule(mod.id); true }
+                            }
+                        ) {
                             Text(text = "×", color = Color(0xFFF87171), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -127,7 +147,7 @@ fun AddModulePopup(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 4.dp)
             )
-            entries.forEach { (type, label) ->
+            ADDABLE_CARDS.forEach { (type, label) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,7 +158,13 @@ fun AddModulePopup(
                         .clickable { onAddModule(type) }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Text(text = label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text(text = "+", color = Color(0xFF7DD3FC), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }

@@ -3,7 +3,6 @@ package com.glasscanvas.app.ui.sheets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.core.net.toUri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
@@ -18,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.GlobalSearchResults
 import com.glasscanvas.app.data.telemetry.InstalledAppEntry
@@ -115,7 +118,7 @@ class SearchSheetActivity : ComponentActivity() {
             val recentQueries by app.globalSearchEngine.recentQueriesFlow.collectAsState(initial = emptyList())
             val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
             val placeholder = module?.config?.searchPlaceholder
                 ?.takeIf { it.isNotBlank() }
@@ -141,12 +144,15 @@ class SearchSheetActivity : ComponentActivity() {
                 }
             }
 
+            val resultsListState = rememberLazyListState()
             LaunchedEffect(query) {
                 if (query.isBlank()) {
                     results = GlobalSearchResults()
                 } else {
                     delay(75)
                     results = app.globalSearchEngine.search(query)
+                    // The list would otherwise stay on the row it showed and hide an answer above it.
+                    resultsListState.requestScrollToItem(0)
                 }
             }
 
@@ -182,7 +188,7 @@ class SearchSheetActivity : ComponentActivity() {
                         placeholder = {
                             Text(
                                 text = placeholder,
-                                color = Color(0x88FFFFFF),
+                                color = sheetInk(0x88 / 255f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -200,7 +206,7 @@ class SearchSheetActivity : ComponentActivity() {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
                                         contentDescription = "Clear query",
-                                        tint = Color(0xCCFFFFFF)
+                                        tint = sheetInk(0xCC / 255f)
                                     )
                                 }
                             }
@@ -208,10 +214,10 @@ class SearchSheetActivity : ComponentActivity() {
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { runWebSearch(query) }),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = sheetInk(),
+                            unfocusedTextColor = sheetInk(),
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = Color(0x44FFFFFF),
+                            unfocusedBorderColor = sheetInk(0x44 / 255f),
                             cursorColor = accentColor
                         ),
                         shape = RoundedCornerShape(14.dp),
@@ -220,7 +226,7 @@ class SearchSheetActivity : ComponentActivity() {
                             .focusRequester(focusRequester)
                     )
 
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -229,74 +235,77 @@ class SearchSheetActivity : ComponentActivity() {
                             FilterChip(
                                 selected = selected,
                                 onClick = { selectedTabName = tab.name },
-                                label = { Text(tab.label, fontSize = 12.sp) },
+                                label = { Text(tab.label, fontSize = 12.sp, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = accentColor.copy(alpha = 0.28f),
-                                    selectedLabelColor = Color.White,
-                                    containerColor = Color(0x18FFFFFF),
-                                    labelColor = Color(0xBBFFFFFF)
+                                    selectedLabelColor = sheetInk(),
+                                    containerColor = sheetInk(0x18 / 255f),
+                                    labelColor = sheetInk(0xBB / 255f)
                                 )
                             )
                         }
                     }
 
-                    val hasAllFilesAccess = Environment.isExternalStorageManager()
-                    if (!hasAllFilesAccess && !bannerDismissed &&
+                    val showFilesAccessHint = !Environment.isExternalStorageManager() && !bannerDismissed &&
                         (selectedTab == SearchFilterTab.FILES || (selectedTab == SearchFilterTab.ALL && query.isNotBlank()))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Enable All Files Access",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Find APKs, zips, and project files in Downloads/Documents",
-                                    color = Color(0xB3FFFFFF),
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { openAllFilesAccessSettings() }) {
-                                    Text("Allow", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                IconButton(
-                                    onClick = { bannerDismissed = true },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Dismiss",
-                                        tint = Color(0x99FFFFFF),
-                                        modifier = Modifier.size(16.dp)
+                    val filesAccessHint: LazyListScope.() -> Unit = {
+                        item(key = "files_access") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Enable All Files Access",
+                                        color = sheetInk(),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
+                                    Text(
+                                        text = "Find APKs, zips, and project files in Downloads/Documents",
+                                        color = sheetInk(0xB3 / 255f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { openAllFilesAccessSettings() }) {
+                                        Text("Allow", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(
+                                        onClick = { bannerDismissed = true },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = sheetInk(0x99 / 255f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     LazyColumn(
+                        state = resultsListState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 360.dp)
                     ) {
                         if (query.isBlank()) {
+                            if (showFilesAccessHint) filesAccessHint()
                             if (recentQueries.isEmpty()) {
                                 item {
                                     Text(
                                         text = "Type to search installed apps, device files, math (e.g. 24*1.08), or Chrome.",
-                                        color = Color(0x99FFFFFF),
+                                        color = sheetInk(0x99 / 255f),
                                         fontSize = 12.sp,
                                         modifier = Modifier.padding(vertical = 8.dp)
                                     )
@@ -310,7 +319,7 @@ class SearchSheetActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = "Recent Searches",
-                                            color = Color(0xB3FFFFFF),
+                                            color = sheetInk(0xB3 / 255f),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -326,21 +335,21 @@ class SearchSheetActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0x18FFFFFF), RoundedCornerShape(12.dp))
-                                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(12.dp))
+                                            .background(sheetInk(0x18 / 255f), RoundedCornerShape(12.dp))
+                                            .border(1.dp, sheetInk(0x28 / 255f), RoundedCornerShape(12.dp))
                                             .clickable { query = recent }
                                             .padding(horizontal = 12.dp, vertical = 10.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Search,
                                             contentDescription = null,
-                                            tint = Color(0x99FFFFFF),
+                                            tint = sheetInk(0x99 / 255f),
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(
                                             text = recent,
-                                            color = Color.White,
+                                            color = sheetInk(),
                                             fontSize = 13.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -363,10 +372,10 @@ class SearchSheetActivity : ComponentActivity() {
                                             .padding(horizontal = 14.dp, vertical = 12.dp)
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Instant Calculation", color = Color(0xCCFFFFFF), fontSize = 11.sp)
+                                            Text("Instant Calculation", color = sheetInk(0xCC / 255f), fontSize = 11.sp)
                                             Text(
                                                 text = "= $mathResult",
-                                                color = Color.White,
+                                                color = sheetInk(),
                                                 fontSize = 20.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -374,12 +383,15 @@ class SearchSheetActivity : ComponentActivity() {
                                         Icon(
                                             imageVector = Icons.Rounded.ContentCopy,
                                             contentDescription = "Copy result",
-                                            tint = Color.White,
+                                            tint = sheetInk(),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
                             }
+
+                            // Below the answer, which has to fit above the keyboard on short screens.
+                            if (showFilesAccessHint) filesAccessHint()
 
                             if (selectedTab == SearchFilterTab.ALL || selectedTab == SearchFilterTab.WEB) {
                                 item(key = "web") {
@@ -387,8 +399,8 @@ class SearchSheetActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0x20FFFFFF), RoundedCornerShape(14.dp))
-                                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                            .background(sheetInk(0x20 / 255f), RoundedCornerShape(14.dp))
+                                            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                                             .clickable { runWebSearch(query) }
                                             .padding(horizontal = 12.dp, vertical = 11.dp)
                                     ) {
@@ -402,7 +414,7 @@ class SearchSheetActivity : ComponentActivity() {
                                             Icon(
                                                 imageVector = Icons.Rounded.Public,
                                                 contentDescription = null,
-                                                tint = Color.White,
+                                                tint = sheetInk(),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -410,7 +422,7 @@ class SearchSheetActivity : ComponentActivity() {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = if (results.isDirectUrl) "Open URL in Chrome" else "Search Chrome for \"${query.trim()}\"",
-                                                color = Color.White,
+                                                color = sheetInk(),
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -418,7 +430,7 @@ class SearchSheetActivity : ComponentActivity() {
                                             )
                                             Text(
                                                 text = if (results.isDirectUrl) "Direct link" else "Google Web Search",
-                                                color = Color(0x99FFFFFF),
+                                                color = sheetInk(0x99 / 255f),
                                                 fontSize = 11.sp
                                             )
                                         }
@@ -431,7 +443,7 @@ class SearchSheetActivity : ComponentActivity() {
                                     item(key = "apps_header") {
                                         Text(
                                             text = "Apps (${results.apps.size})",
-                                            color = Color(0xB3FFFFFF),
+                                            color = sheetInk(0xB3 / 255f),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -454,7 +466,7 @@ class SearchSheetActivity : ComponentActivity() {
                                     item(key = "apps_empty") {
                                         Text(
                                             text = "No matching apps found.",
-                                            color = Color(0x99FFFFFF),
+                                            color = sheetInk(0x99 / 255f),
                                             fontSize = 12.sp
                                         )
                                     }
@@ -466,7 +478,7 @@ class SearchSheetActivity : ComponentActivity() {
                                     item(key = "files_header") {
                                         Text(
                                             text = "Files (${results.files.size})",
-                                            color = Color(0xB3FFFFFF),
+                                            color = sheetInk(0xB3 / 255f),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -491,7 +503,7 @@ class SearchSheetActivity : ComponentActivity() {
                                     item(key = "files_empty") {
                                         Text(
                                             text = "No matching files found.",
-                                            color = Color(0x99FFFFFF),
+                                            color = sheetInk(0x99 / 255f),
                                             fontSize = 12.sp
                                         )
                                     }
@@ -546,8 +558,8 @@ private fun AppSearchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0x18FFFFFF), RoundedCornerShape(12.dp))
-            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(12.dp))
+            .background(sheetInk(0x18 / 255f), RoundedCornerShape(12.dp))
+            .border(1.dp, sheetInk(0x28 / 255f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -570,7 +582,7 @@ private fun AppSearchRow(
             } else {
                 Text(
                     text = appEntry.label.take(2).uppercase(Locale.ROOT),
-                    color = Color.White,
+                    color = sheetInk(),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -580,7 +592,7 @@ private fun AppSearchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = appEntry.label,
-                color = Color.White,
+                color = sheetInk(),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -588,7 +600,7 @@ private fun AppSearchRow(
             )
             Text(
                 text = appEntry.packageName,
-                color = Color(0x88FFFFFF),
+                color = sheetInk(0x88 / 255f),
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -607,8 +619,8 @@ private fun FileSearchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0x18FFFFFF), RoundedCornerShape(12.dp))
-            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(12.dp))
+            .background(sheetInk(0x18 / 255f), RoundedCornerShape(12.dp))
+            .border(1.dp, sheetInk(0x28 / 255f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -621,7 +633,7 @@ private fun FileSearchRow(
         ) {
             Text(
                 text = file.extensionBadge,
-                color = Color.White,
+                color = sheetInk(),
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -631,7 +643,7 @@ private fun FileSearchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = file.displayName,
-                color = Color.White,
+                color = sheetInk(),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -639,7 +651,7 @@ private fun FileSearchRow(
             )
             Text(
                 text = file.folderSubtitle,
-                color = Color(0x99FFFFFF),
+                color = sheetInk(0x99 / 255f),
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

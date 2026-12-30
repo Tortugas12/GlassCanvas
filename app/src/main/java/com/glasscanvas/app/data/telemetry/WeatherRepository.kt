@@ -6,11 +6,15 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -52,6 +56,7 @@ class UrlConnectionWeatherClient(
 
 class WeatherRepository(
     private val httpClient: WeatherHttpClient = UrlConnectionWeatherClient(),
+    private val cache: WeatherCache? = null,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val json = Json {
@@ -64,6 +69,23 @@ class WeatherRepository(
 
     private var consecutiveRateLimitErrors = 0
     private var lastRequestKey: String? = null
+    private var backoffRequestKey: String? = null
+    private val restoreMutex = Mutex()
+    private var isRestored = false
+
+    /** Shows the forecast saved by an earlier run until a newer one arrives. */
+    suspend fun restoreSavedForecast() = restoreMutex.withLock {
+        if (isRestored) return@withLock
+        isRestored = true
+        val saved = cache?.load() ?: return@withLock
+        lastRequestKey = saved.requestKey
+        _weatherFlow.update {
+            it.copy(snapshot = saved.snapshot, isStale = isStale(saved.snapshot, clockMs()))
+        }
+    }
+
+    private fun isStale(snapshot: WeatherSnapshot, now: Long): Boolean =
+        now - snapshot.fetchedAtEpochMs > STALE_THRESHOLD_MS
 
     suspend fun fetchForecast(
         latitude: Double,
@@ -72,6 +94,7 @@ class WeatherRepository(
         useFahrenheit: Boolean = false,
         forceRefresh: Boolean = false
     ): WeatherState {
+        restoreSavedForecast()
         val now = clockMs()
         val requestKey = String.format(Locale.US, "%.3f,%.3f,%b", latitude, longitude, useFahrenheit)
         val currentState = _weatherFlow.value
@@ -84,8 +107,8 @@ class WeatherRepository(
             }
         }
 
-        if (now < currentState.backoffUntilEpochMs && cached != null && lastRequestKey == requestKey) {
-            val updated = currentState.copy(isStale = (now - cached.fetchedAtEpochMs) > STALE_THRESHOLD_MS)
+        if (now < currentState.backoffUntilEpochMs && backoffRequestKey == requestKey) {
+            val updated = currentState.copy(isStale = cached != null && isStale(cached, now))
             _weatherFlow.value = updated
             return updated
         }
@@ -95,15 +118,18 @@ class WeatherRepository(
 
         val response = try {
             httpClient.get(url)
-        } catch (ex: IOException) {
-            return handleFailure(now, "Weather network error: ${ex.message ?: "timeout"}", isRateLimit = false)
+        } catch (_: IOException) {
+            return handleFailure(now, requestKey, ERROR_UNREACHABLE, isRateLimit = false)
+        } catch (ex: CancellationException) {
+            _weatherFlow.update { it.copy(isLoading = false) }
+            throw ex
         }
 
         if (response.statusCode == 429 || response.statusCode == 503) {
-            return handleFailure(now, "Weather service temporarily unavailable (HTTP ${response.statusCode})", isRateLimit = true)
+            return handleFailure(now, requestKey, ERROR_SERVICE, isRateLimit = true)
         }
         if (response.statusCode !in 200..299) {
-            return handleFailure(now, "Weather HTTP error ${response.statusCode}", isRateLimit = false)
+            return handleFailure(now, requestKey, ERROR_SERVICE, isRateLimit = false)
         }
 
         val parsed = parseForecastResponse(
@@ -111,7 +137,7 @@ class WeatherRepository(
             locationName = locationName.ifBlank { String.format(Locale.US, "%.2f, %.2f", latitude, longitude) },
             useFahrenheit = useFahrenheit,
             fetchedAtEpochMs = now
-        ) ?: return handleFailure(now, "Weather response payload was malformed", isRateLimit = false)
+        ) ?: return handleFailure(now, requestKey, ERROR_SERVICE, isRateLimit = false)
 
         consecutiveRateLimitErrors = 0
         lastRequestKey = requestKey
@@ -123,16 +149,18 @@ class WeatherRepository(
             lastError = null
         )
         _weatherFlow.value = freshState
+        cache?.save(CachedForecast(requestKey, parsed))
         return freshState
     }
 
-    suspend fun searchCities(query: String): List<GeocodingCity> {
+    /** Returns the matching cities, or `null` when the search could not reach the weather service. */
+    suspend fun searchCities(query: String): List<GeocodingCity>? {
         val trimmed = query.trim()
         if (trimmed.length < 2) return emptyList()
         val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
         val url = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5"
-        val response = runCatching { httpClient.get(url) }.getOrNull() ?: return emptyList()
-        if (response.statusCode !in 200..299) return emptyList()
+        val response = runCatching { httpClient.get(url) }.getOrNull() ?: return null
+        if (response.statusCode !in 200..299) return null
 
         return runCatching {
             val dto = json.decodeFromString<OpenMeteoGeocodingResponse>(response.body)
@@ -147,21 +175,24 @@ class WeatherRepository(
                         admin1 = it.admin1
                     )
                 }
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
 
-    private fun handleFailure(now: Long, error: String, isRateLimit: Boolean): WeatherState {
+    private fun handleFailure(now: Long, requestKey: String, error: String, isRateLimit: Boolean): WeatherState {
         val prev = _weatherFlow.value
         val backoffUntil = if (isRateLimit) {
             val stepIndex = consecutiveRateLimitErrors.coerceAtMost(BACKOFF_STEPS_MS.lastIndex)
             consecutiveRateLimitErrors += 1
+            backoffRequestKey = requestKey
             now + BACKOFF_STEPS_MS[stepIndex]
         } else {
             prev.backoffUntilEpochMs
         }
-        val cached = prev.snapshot
-        val isStale = cached != null && (now - cached.fetchedAtEpochMs) > STALE_THRESHOLD_MS
+        // An old forecast is worth showing, but not under the name of a different place.
+        val cached = prev.snapshot?.takeIf { placeOf(lastRequestKey) == placeOf(requestKey) }
+        val isStale = cached != null && isStale(cached, now)
         val next = prev.copy(
+            snapshot = cached,
             isLoading = false,
             isStale = isStale,
             backoffUntilEpochMs = backoffUntil,
@@ -220,7 +251,12 @@ class WeatherRepository(
         )
     }.getOrNull()
 
+    private fun placeOf(requestKey: String?): String? = requestKey?.substringBeforeLast(',')
+
     companion object {
+        internal const val ERROR_UNREACHABLE =
+            "Can't reach the weather service. The forecast updates when you're back online."
+        internal const val ERROR_SERVICE = "The weather service isn't responding properly. Trying again soon."
         const val CACHE_TTL_MS = 30L * 60L * 1000L
         const val STALE_THRESHOLD_MS = 6L * 60L * 60L * 1000L
         val BACKOFF_STEPS_MS = longArrayOf(

@@ -4,19 +4,24 @@ import com.glasscanvas.app.data.db.PresetDao
 import com.glasscanvas.app.data.db.PresetEntity
 import com.glasscanvas.app.data.prefs.DisplayPreferencesStore
 import com.glasscanvas.app.data.prefs.EditorDisplayPrefsSnapshot
+import com.glasscanvas.app.data.preset.PresetJsonCodec
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.layout.ResizeHandle
 import com.glasscanvas.app.domain.model.DisplayMetricsSnapshot
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.ScreenProfile
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,7 +38,11 @@ class EditorViewModelTest {
         override fun observeAll(): Flow<List<PresetEntity>> = items
         override suspend fun getAll(): List<PresetEntity> = items.value
         override suspend fun getById(id: String): PresetEntity? = items.value.firstOrNull { it.id == id }
+        var saveCount = 0
+        var isDiskFull = false
         override suspend fun upsert(entity: PresetEntity) {
+            if (isDiskFull) throw IOException("No space left on device")
+            saveCount++
             items.value = items.value.filterNot { it.id == entity.id } + entity
         }
         override suspend fun upsertAll(entities: List<PresetEntity>) {
@@ -62,8 +71,8 @@ class EditorViewModelTest {
         override suspend fun setShowSafeAreaGuides(show: Boolean) = Unit
     }
 
-    private fun createVm(scope: TestScope): EditorViewModel {
-        val repo = PresetRepository(FakePresetDao(), FakePrefsStore())
+    private fun createVm(scope: TestScope, dao: FakePresetDao = FakePresetDao()): EditorViewModel {
+        val repo = PresetRepository(dao, FakePrefsStore())
         var counter = 0
         return EditorViewModel(repo, scope) { "test-mod-${++counter}" }.apply {
             updateCanvasGeometry(1000f, 2000f, 2f, CanvasRect(0f, 80f, 1000f, 1840f))
@@ -363,5 +372,187 @@ class EditorViewModelTest {
             )
         )
         assertEquals(ScreenProfile.COMPACT, vm.state.value.activeProfile)
+    }
+
+    @Test
+    fun `adding and copying cards stop at the limit that import accepts`() = runTest {
+        val vm = createVm(this)
+        repeat(100) { vm.addModule(ModuleType.CLOCK) }
+        assertEquals(64, vm.state.value.activeModules.size)
+        assertTrue(vm.state.value.statusBanner!!.contains("64"))
+
+        vm.duplicateSelected()
+        advanceUntilIdle()
+        assertEquals(64, vm.state.value.activeModules.size)
+    }
+
+    @Test
+    fun `every card type can be added`() = runTest {
+        assertEquals(ModuleType.entries.toSet(), ADDABLE_CARDS.map { it.first }.toSet())
+
+        val vm = createVm(this)
+        vm.addModule(ModuleType.WEB_SHORTCUTS)
+        assertEquals("Web Shortcuts", vm.state.value.selectedModule!!.config.title)
+    }
+
+    @Test
+    fun `a slider drag is one undo step and is saved once`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        vm.updateTheme { it.copy(cardAlpha = 0.10f) }
+        advanceUntilIdle()
+        val savesBefore = dao.saveCount
+
+        vm.beginEditGroup()
+        repeat(40) { step -> vm.updateTheme { it.copy(cardAlpha = 0.20f + step * 0.01f) } }
+        vm.endEditGroup()
+        vm.updateTheme { it.copy(cardAlpha = 0.80f) }
+        advanceUntilIdle()
+        assertEquals(savesBefore + 2, dao.saveCount)
+        assertEquals(0.80f, dao.getAll().single().theme.cardAlpha, 0.001f)
+
+        vm.undo()
+        assertEquals(0.10f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+    }
+
+    @Test
+    fun `separate taps stay separate undo steps`() = runTest {
+        val vm = createVm(this)
+        listOf(0.3f, 0.5f).forEach { alpha ->
+            vm.beginEditGroup()
+            vm.updateTheme { it.copy(cardAlpha = alpha) }
+            vm.endEditGroup()
+        }
+        vm.undo()
+        assertEquals(0.3f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+    }
+
+    @Test
+    fun `a deleted preset can be brought back unchanged and active`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        PresetRepository(dao, FakePrefsStore()).ensureSeeded()
+        vm.observeSources()
+        runCurrent()
+        val before = dao.getAll().toSet()
+        val victim = vm.state.value.presets.last()
+        vm.switchPreset(victim.id)
+        runCurrent()
+
+        vm.deletePreset(victim.id)
+        runCurrent()
+        assertFalse(dao.getAll().any { it.id == victim.id })
+        assertNotEquals(victim.id, vm.state.value.preset.id)
+        assertEquals(victim, vm.state.value.deletedPreset)
+
+        vm.undoDeletePreset()
+        runCurrent()
+        assertEquals(before, dao.getAll().toSet())
+        assertEquals(victim.id, vm.state.value.preset.id)
+        assertNull(vm.state.value.deletedPreset)
+        coroutineContext.cancelChildren()
+    }
+
+    @Test
+    fun `a borrowed layout can be copied to the empty screen and edited`() = runTest {
+        val vm = createVm(this)
+        val source = vm.state.value.activeModules
+        vm.setActiveProfile(ScreenProfile.EXPANDED)
+        vm.state.value.activeModules.forEach { vm.deleteModule(it.id) }
+        assertTrue(vm.state.value.showsOtherScreensLayout)
+
+        vm.copyLayoutFromOtherScreen()
+        val copied = vm.state.value.activeModules
+        assertEquals(source.map { it.type to it.bounds.clamped() }, copied.map { it.type to it.bounds })
+        assertTrue(source.none { s -> copied.any { it.id == s.id } })
+        assertFalse(vm.state.value.showsOtherScreensLayout)
+
+        vm.selectModule(copied.first().id)
+        vm.mutateSelectedModule { it.copy(locked = true) }
+        assertEquals(source, vm.state.value.preset.modulesFor(ScreenProfile.COMPACT))
+
+        vm.undo()
+        vm.undo()
+        assertTrue(vm.state.value.showsOtherScreensLayout)
+    }
+
+    @Test
+    fun `an empty preset offers no layout to copy`() = runTest {
+        val vm = createVm(this)
+        ScreenProfile.entries.forEach { profile ->
+            vm.setActiveProfile(profile)
+            vm.state.value.activeModules.forEach { vm.deleteModule(it.id) }
+        }
+        assertFalse(vm.state.value.showsOtherScreensLayout)
+    }
+
+    @Test
+    fun `an edit on a full disk stays on screen and is saved once there is room`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        dao.isDiskFull = true
+        vm.updateTheme { it.copy(cardAlpha = 0.77f) }
+        runCurrent()
+        assertEquals(EditorViewModel.SAVE_FAILED, vm.state.value.statusBanner)
+        vm.updateTheme { it.copy(cardAlpha = 0.78f) }
+        advanceTimeBy(25_000L)
+        assertEquals(0.78f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+        assertTrue(dao.getAll().isEmpty())
+
+        dao.isDiskFull = false
+        advanceUntilIdle()
+        assertEquals(0.78f, dao.getAll().single().theme.cardAlpha, 0.001f)
+    }
+
+    @Test
+    fun `preset actions on a full disk report it instead of crashing`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        vm.updateTheme { it.copy(cardAlpha = 0.5f) }
+        advanceUntilIdle()
+        dao.isDiskFull = true
+        vm.duplicateCurrentPreset()
+        advanceUntilIdle()
+        assertEquals(EditorViewModel.STORAGE_FAILED, vm.state.value.statusBanner)
+        vm.importPresetJson(PresetJsonCodec.encode(vm.state.value.preset))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.statusBanner!!.contains("storage"))
+        assertEquals(1, dao.getAll().size)
+    }
+
+    @Test
+    fun `messages that ask for action stay up longer`() {
+        assertEquals(3_200L, bannerDurationMs("Restored One UI Glass", hasUndo = false))
+        assertEquals(6_500L, bannerDurationMs(EditorViewModel.SAVE_FAILED, hasUndo = false))
+        assertEquals(6_500L, bannerDurationMs(EditorViewModel.STORAGE_FAILED, hasUndo = false))
+        assertEquals(8_000L, bannerDurationMs("Deleted Copy", hasUndo = true))
+    }
+
+    @Test
+    fun `the editor waits for the saved preset instead of showing the default one`() = runTest {
+        val dao = FakePresetDao()
+        val vm = EditorViewModel(PresetRepository(dao, FakePrefsStore()), backgroundScope)
+        assertFalse(vm.state.value.isPresetLoaded)
+
+        PresetRepository(dao, FakePrefsStore()).ensureSeeded()
+        vm.observeSources()
+        runCurrent()
+
+        assertTrue(vm.state.value.isPresetLoaded)
+        assertEquals(dao.getAll().first().id, vm.state.value.preset.id)
+    }
+
+    @Test
+    fun `the editor opens with the default preset when the saved one never arrives`() = runTest {
+        val unreadable = object : PresetDao by FakePresetDao() {
+            override fun observeAll(): Flow<List<PresetEntity>> = MutableStateFlow(emptyList())
+        }
+        val vm = EditorViewModel(PresetRepository(unreadable, FakePrefsStore()), backgroundScope)
+        vm.observeSources()
+        runCurrent()
+        assertFalse(vm.state.value.isPresetLoaded)
+
+        advanceTimeBy(3_001L)
+        assertTrue(vm.state.value.isPresetLoaded)
     }
 }

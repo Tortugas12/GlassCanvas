@@ -12,6 +12,8 @@ import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.os.Handler
+import android.os.Looper
 import androidx.core.net.toUri
 import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
@@ -20,6 +22,7 @@ import com.glasscanvas.app.domain.model.BackgroundConfig
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.PresetConfig
 import com.glasscanvas.app.domain.model.ScreenProfile
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -40,13 +43,18 @@ data class RenderSceneParams(
     val parallaxX: Float = 0f,
     val parallaxY: Float = 0f,
     val isLockScreen: Boolean = false,
+    val hideNotificationText: Boolean = false,
     var nowEpochMs: Long = System.currentTimeMillis(),
     val ripple: TouchRippleState? = null
 )
 
+private data class PhotoRequest(val uri: String, val width: Int, val height: Int)
+
 class CanvasSceneRenderer(
     private val context: Context? = null,
-    dockIconCache: DockIconCache? = null
+    dockIconCache: DockIconCache? = null,
+    /** Called on the main thread when a photo background can be drawn, so the scene needs a redraw. */
+    onPhotoReady: () -> Unit = {}
 ) {
 
     private val cardRenderer = GlassCardRenderer()
@@ -61,10 +69,12 @@ class CanvasSceneRenderer(
     private val backdropNode = RenderNode("GlassCanvasBackdrop")
     private var cachedProgram: ShaderProgram? = null
     private var cachedShader: RuntimeShader? = null
-    private var cachedImageUri: String? = null
-    private var cachedImageFailedUri: String? = null
-    private var cachedImageBucket: Int = -1
-    private var cachedImageBitmap: Bitmap? = null
+    private val photoLoad = BackgroundLoad(
+        background = photoExecutor,
+        deliver = { task -> mainHandler.post(task) },
+        onFinished = onPhotoReady,
+        load = ::decodePhoto
+    )
     private val activeModuleIds = HashSet<String>()
     private val dstRect = RectF()
 
@@ -136,7 +146,8 @@ class CanvasSceneRenderer(
                 density = params.density,
                 theme = params.preset.theme,
                 telemetry = params.telemetry,
-                nowEpochMs = params.nowEpochMs
+                nowEpochMs = params.nowEpochMs,
+                hideNotificationText = params.hideNotificationText
             )
         }
         cardRenderer.pruneNodes(activeModuleIds)
@@ -181,15 +192,19 @@ class CanvasSceneRenderer(
                 canvas.drawRect(0f, 0f, width, height, bgPaint)
             }
             BackgroundType.CUSTOM_IMAGE -> {
-                val bmp = resolveImageBitmap(
-                    uriString = config.imageUri,
-                    targetW = width.roundToInt().coerceAtLeast(1),
-                    targetH = height.roundToInt().coerceAtLeast(1)
-                )
-                if (bmp != null && !bmp.isRecycled) {
-                    drawCenterCropBitmap(canvas, bmp, width, height)
-                } else {
-                    drawGradientFallback(canvas, width, height, config)
+                val photo = config.imageUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                    PhotoRequest(
+                        uri = uri,
+                        width = width.roundToInt().coerceAtLeast(1),
+                        height = height.roundToInt().coerceAtLeast(1)
+                    )
+                }
+                val bitmap = photo?.let(photoLoad::get)
+                when {
+                    bitmap != null -> drawCenterCropBitmap(canvas, bitmap, width, height)
+                    photo == null || photoLoad.hasFailed(photo) -> drawGradientFallback(canvas, width, height, config)
+                    // Black until the photo is ready, so the fallback colours don't flash first.
+                    else -> canvas.drawColor(Color.BLACK)
                 }
             }
             BackgroundType.AURORA_SHADER,
@@ -271,47 +286,28 @@ class CanvasSceneRenderer(
         canvas.drawRect(0f, 0f, width, height, bgPaint)
     }
 
-    private fun resolveImageBitmap(uriString: String?, targetW: Int, targetH: Int): Bitmap? {
-        val ctx = context ?: return null
-        if (uriString.isNullOrBlank()) return null
-        if (uriString == cachedImageFailedUri) return null
-        val targetBucket = ((max(targetW, targetH).coerceAtLeast(1) + 127) / 128) * 128
-        if (cachedImageUri == uriString &&
-            cachedImageBucket == targetBucket &&
-            cachedImageBitmap?.isRecycled == false
-        ) {
-            return cachedImageBitmap
+    private fun decodePhoto(photo: PhotoRequest): Bitmap? {
+        val resolver = context?.contentResolver ?: return null
+        val uri = photo.uri.toUri()
+        val boundsOpts = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
         }
-        cachedImageUri = uriString
-        cachedImageBucket = targetBucket
-        val decoded = runCatching {
-            val uri = uriString.toUri()
-            val boundsOpts = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            }
-            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
-                return@runCatching null
-            }
-            val sampleSize = calculateInSampleSize(
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        }
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(
                 srcWidth = boundsOpts.outWidth,
                 srcHeight = boundsOpts.outHeight,
-                reqWidth = targetW,
-                reqHeight = targetH
+                reqWidth = photo.width,
+                reqHeight = photo.height
             )
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            }
-        }.getOrNull()
-        cachedImageBitmap = decoded
-        cachedImageFailedUri = if (decoded == null) uriString else null
-        return decoded
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        }
     }
 
     private fun drawCenterCropBitmap(canvas: Canvas, bitmap: Bitmap, width: Float, height: Float) {
@@ -344,6 +340,13 @@ class CanvasSceneRenderer(
     companion object {
         const val RIPPLE_DURATION_SEC = 0.45f
         private const val MAX_DECODED_DIMENSION_PX = 4096
+
+        private val mainHandler = Handler(Looper.getMainLooper())
+
+        /** One at a time: two full-size photos in memory at once could exhaust it. */
+        private val photoExecutor = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "PhotoBackground").apply { isDaemon = true }
+        }
 
         internal fun calculateInSampleSize(
             srcWidth: Int,

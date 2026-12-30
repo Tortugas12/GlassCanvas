@@ -8,16 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,8 +37,8 @@ import com.glasscanvas.app.domain.model.WeatherIconStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val CARD_ACCENTS = listOf(0xFF7DD3FCL, 0xFF34D399L, 0xFFA78BFAL, 0xFFF472B6L, 0xFFFBBF24L, 0xFFFFFFFFL)
-private val TEXT_SWATCHES = listOf(0xFFF8FAFCL, 0xFFE2E8F0L, 0xB3E2E8F0L, 0xFF7DD3FCL, 0xFFFBBF24L, 0xFF0F172AL)
+internal val CARD_ACCENTS = listOf(0xFF7DD3FCL, 0xFF34D399L, 0xFFA78BFAL, 0xFFF472B6L, 0xFFFBBF24L, 0xFFFFFFFFL)
+internal val TEXT_SWATCHES = listOf(0xFFF8FAFCL, 0xFFE2E8F0L, 0xB3E2E8F0L, 0xFF7DD3FCL, 0xFFFBBF24L, 0xFF0F172AL)
 
 @Composable
 internal fun ModuleContentTab(
@@ -142,12 +138,11 @@ internal fun ModuleContentTab(
                 )
                 Text("Icon Style", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 val activeStyle = module.config.resolvedWeatherIconStyle()
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                EqualWidthFlow {
                     WeatherIconStyle.entries.forEach { style ->
                         ActionChip(
                             label = style.displayName,
                             selected = activeStyle == style,
-                            modifier = Modifier.weight(1f),
                             onClick = {
                                 onMutate {
                                     it.copy(
@@ -176,12 +171,11 @@ internal fun ModuleContentTab(
             ModuleType.SYSTEM_STATS, ModuleType.BATTERY_CARD -> {
                 if (module.type == ModuleType.SYSTEM_STATS) {
                     Text("Display Style", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    EqualWidthFlow {
                         StatsDisplayStyle.entries.forEach { style ->
                             ActionChip(
                                 label = style.displayName,
                                 selected = module.config.statsDisplayStyle == style,
-                                modifier = Modifier.weight(1f),
                                 onClick = {
                                     onMutate { it.copy(config = it.config.copy(statsDisplayStyle = style)) }
                                 }
@@ -195,14 +189,16 @@ internal fun ModuleContentTab(
                 ModuleToggleRow("Show Wattage", module.config.showBatteryWattage) { v ->
                     onMutate { it.copy(config = it.config.copy(showBatteryWattage = v)) }
                 }
-                ModuleToggleRow("Show RAM", module.config.showRam) { v ->
-                    onMutate { it.copy(config = it.config.copy(showRam = v)) }
-                }
-                ModuleToggleRow("Show Storage", module.config.showStorage) { v ->
-                    onMutate { it.copy(config = it.config.copy(showStorage = v)) }
-                }
-                ModuleToggleRow("Show Thermal", module.config.showThermal) { v ->
-                    onMutate { it.copy(config = it.config.copy(showThermal = v)) }
+                if (module.type == ModuleType.SYSTEM_STATS) {
+                    ModuleToggleRow("Show RAM", module.config.showRam) { v ->
+                        onMutate { it.copy(config = it.config.copy(showRam = v)) }
+                    }
+                    ModuleToggleRow("Show Storage", module.config.showStorage) { v ->
+                        onMutate { it.copy(config = it.config.copy(showStorage = v)) }
+                    }
+                    ModuleToggleRow("Show Thermal", module.config.showThermal) { v ->
+                        onMutate { it.copy(config = it.config.copy(showThermal = v)) }
+                    }
                 }
             }
             ModuleType.GLOBAL_SEARCH -> {
@@ -250,9 +246,9 @@ internal fun ModuleThemeTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        EqualWidthFlow {
             CardStyle.entries.forEach { style ->
-                ActionChip(style.name.substringBefore('_'), Modifier.weight(1f), selected = activeStyle == style) {
+                ActionChip(style.name.substringBefore('_'), selected = activeStyle == style) {
                     onMutate { it.copy(styleOverride = it.styleOverride.copy(customCardStyle = style)) }
                 }
             }
@@ -285,21 +281,21 @@ internal fun ModuleThemeTab(
             onMutate { it.copy(hideOnLockScreen = v) }
         }
         Text("Layout Actions", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            ActionChip("Forward", Modifier.weight(1f)) { onShiftZOrder(true) }
-            ActionChip("Back", Modifier.weight(1f)) { onShiftZOrder(false) }
-            ActionChip(if (module.locked) "Unlock" else "Lock", Modifier.weight(1f)) {
+        EqualWidthFlow {
+            ActionChip("Forward") { onShiftZOrder(true) }
+            ActionChip("Back") { onShiftZOrder(false) }
+            ActionChip(if (module.locked) "Unlock" else "Lock") {
                 onMutate { it.copy(locked = !it.locked) }
             }
-            ActionChip("Copy", Modifier.weight(1f), onClick = onDuplicate)
-            ActionChip("Delete", Modifier.weight(1f), tint = Color(0xFFF87171), onClick = onDelete)
+            ActionChip("Copy", onClick = onDuplicate)
+            ActionChip("Delete", tint = Color(0xFFF87171), onClick = onDelete)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onApplyStyleToAll, modifier = Modifier.weight(1f)) {
-                Text("Apply Style to All", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        EqualWidthFlow(spacing = 8.dp) {
+            OutlinedButton(onClick = onApplyStyleToAll) {
+                Text("Apply Style to All", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
             }
-            OutlinedButton(onClick = onResetToGlobal, modifier = Modifier.weight(1f)) {
-                Text("Reset to Global", color = Color.White, fontSize = 11.sp)
+            OutlinedButton(onClick = onResetToGlobal) {
+                Text("Reset to Global", color = Color.White, fontSize = 11.sp, softWrap = false)
             }
         }
     }
@@ -331,9 +327,9 @@ internal fun ModuleTextTab(
             modifier = Modifier.fillMaxWidth()
         )
         Text("Font Family", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        EqualWidthFlow {
             FontFamilyChoice.entries.forEach { choice ->
-                ActionChip(choice.displayName, Modifier.weight(1f), selected = activeFont == choice) {
+                ActionChip(choice.displayName, selected = activeFont == choice) {
                     onMutate { it.copy(styleOverride = it.styleOverride.copy(customFontFamily = choice)) }
                 }
             }
@@ -345,9 +341,9 @@ internal fun ModuleTextTab(
             valueRange = 0.75f..1.40f
         )
         Text("Text Alignment", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        EqualWidthFlow {
             TextAlignChoice.entries.forEach { align ->
-                ActionChip(align.displayName, Modifier.weight(1f), selected = activeAlign == align) {
+                ActionChip(align.displayName, selected = activeAlign == align) {
                     onMutate { it.copy(styleOverride = it.styleOverride.copy(textAlign = align)) }
                 }
             }
@@ -360,28 +356,13 @@ internal fun ModuleTextTab(
         SwatchRow(TEXT_SWATCHES, activeSecondary) { argb ->
             onMutate { it.copy(styleOverride = it.styleOverride.copy(customTextSecondaryArgb = argb)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onApplyTextToAll, modifier = Modifier.weight(1f)) {
-                Text("Apply Text to All", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        EqualWidthFlow(spacing = 8.dp) {
+            OutlinedButton(onClick = onApplyTextToAll) {
+                Text("Apply Text to All", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
             }
-            OutlinedButton(onClick = onResetToGlobal, modifier = Modifier.weight(1f)) {
-                Text("Reset to Global", color = Color.White, fontSize = 11.sp)
+            OutlinedButton(onClick = onResetToGlobal) {
+                Text("Reset to Global", color = Color.White, fontSize = 11.sp, softWrap = false)
             }
-        }
-    }
-}
-
-@Composable
-private fun SwatchRow(swatches: List<Long>, selectedArgb: Long, onSelect: (Long) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        swatches.forEach { argb ->
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(Color(argb.toInt()), CircleShape)
-                    .border(if (selectedArgb == argb) 2.5.dp else 1.dp, Color.White, CircleShape)
-                    .clickable { onSelect(argb) }
-            )
         }
     }
 }
@@ -395,15 +376,12 @@ private fun ActionChip(label: String, modifier: Modifier = Modifier, selected: B
             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 7.dp, horizontal = 4.dp)
-    ) { Text(text = label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(text = label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium, softWrap = false) }
 }
 
 @Composable
 private fun ModuleToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-        Text(text = label, color = Color.White, fontSize = 13.sp)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
+    LabeledSwitchRow(label = label, checked = checked, onCheckedChange = onCheckedChange)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

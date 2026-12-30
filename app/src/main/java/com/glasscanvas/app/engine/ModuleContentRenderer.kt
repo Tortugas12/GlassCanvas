@@ -29,6 +29,31 @@ import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private const val STATS_LABEL_DP = 11f
+private const val STATS_BAR_GAP_DP = 4f
+private const val STATS_BAR_DP = 5f
+private const val STATS_FOOTER_DP = 16f
+
+/** Which parts of the stats card fit: the footer gives way first, then the last rows. */
+internal data class StatsBarFit(val rows: Int, val showFooter: Boolean) {
+    companion object {
+        fun of(
+            requestedRows: Int,
+            wantsFooter: Boolean,
+            availableHeight: Float,
+            minRowHeight: Float,
+            footerHeight: Float
+        ): StatsBarFit {
+            val fitsWithFooter = requestedRows * minRowHeight + footerHeight <= availableHeight
+            val rowsThatFit = (availableHeight / minRowHeight).toInt()
+            return StatsBarFit(
+                rows = rowsThatFit.coerceIn(1, requestedRows.coerceAtLeast(1)),
+                showFooter = wantsFooter && fitsWithFooter
+            )
+        }
+    }
+}
+
 class ModuleContentRenderer(
     private val dockIconCache: DockIconCache? = null
 ) {
@@ -61,7 +86,8 @@ class ModuleContentRenderer(
         density: Float,
         theme: ThemeConfig,
         telemetry: TelemetrySnapshot,
-        nowEpochMs: Long
+        nowEpochMs: Long,
+        hideNotificationText: Boolean = false
     ) {
         val override = module.styleOverride
         val primary = (override.customTextPrimaryArgb ?: theme.textPrimaryArgb).toInt()
@@ -81,7 +107,7 @@ class ModuleContentRenderer(
                 ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, theme.useDarkGlass, scale, primary, secondary, accent, telemetry)
                 ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, theme.useDarkGlass, scale, primary, secondary, accent, telemetry)
                 ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, module, rect, density, theme, scale, primary, secondary, accent, telemetry)
-                ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry, hideNotificationText)
                 ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent, telemetry)
                 ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent, textAlign)
                 ModuleType.GLOBAL_SEARCH -> drawGlobalSearch(this, module, rect, density, scale, primary, secondary, accent)
@@ -309,7 +335,20 @@ class ModuleContentRenderer(
             return
         }
 
-        val footerReserve = if (module.config.showThermal) 16f * density else 0f
+        val isBars = module.config.statsDisplayStyle != StatsDisplayStyle.RINGS
+        val barLabelBaseline = STATS_LABEL_DP * density * scale.coerceAtLeast(1f)
+        val fit = if (isBars) {
+            StatsBarFit.of(
+                requestedRows = metrics.size,
+                wantsFooter = module.config.showThermal,
+                availableHeight = rect.height - pad * 2f,
+                minRowHeight = barLabelBaseline + (STATS_BAR_GAP_DP + STATS_BAR_DP) * density,
+                footerHeight = STATS_FOOTER_DP * density
+            )
+        } else {
+            StatsBarFit(rows = metrics.size, showFooter = module.config.showThermal)
+        }
+        val footerReserve = if (fit.showFooter) STATS_FOOTER_DP * density else 0f
         if (module.config.statsDisplayStyle == StatsDisplayStyle.RINGS) {
             val contentH = (rect.height - pad * 2f - footerReserve).coerceAtLeast(24f * density)
             val slotW = (rect.width - pad * 2f) / metrics.size
@@ -342,16 +381,16 @@ class ModuleContentRenderer(
             }
         } else {
             bodyPaint.textAlign = Paint.Align.LEFT
-            val rowHeight = ((rect.height - pad * 2f - footerReserve) / metrics.size).coerceAtLeast(12f * density)
-            bodyPaint.textSize = 11f * density * scale
+            val rowHeight = (rect.height - pad * 2f - footerReserve) / fit.rows
+            bodyPaint.textSize = STATS_LABEL_DP * density * scale
 
-            metrics.forEachIndexed { idx, (label, fraction) ->
+            metrics.take(fit.rows).forEachIndexed { idx, (label, fraction) ->
                 val y = rect.y + pad + rowHeight * idx
                 bodyPaint.color = primary
-                canvas.drawText("$label ${(fraction * 100f).roundToInt()}%", rect.x + pad, y + 11f * density, bodyPaint)
+                canvas.drawText("$label ${(fraction * 100f).roundToInt()}%", rect.x + pad, y + barLabelBaseline, bodyPaint)
 
-                val barTop = y + 15f * density
-                val barH = 5f * density
+                val barTop = y + barLabelBaseline + STATS_BAR_GAP_DP * density
+                val barH = STATS_BAR_DP * density
                 val barW = (rect.width - pad * 2f).coerceAtLeast(10f)
                 fillPaint.color = if (useDarkGlass) {
                     Color.argb(56, 255, 255, 255)
@@ -367,7 +406,7 @@ class ModuleContentRenderer(
             }
         }
 
-        if (module.config.showThermal) {
+        if (fit.showFooter) {
             bodyPaint.textAlign = Paint.Align.LEFT
             bodyPaint.color = secondary
             bodyPaint.textSize = 9.5f * density * scale
@@ -535,7 +574,8 @@ class ModuleContentRenderer(
         primary: Int,
         secondary: Int,
         accent: Int,
-        telemetry: TelemetrySnapshot
+        telemetry: TelemetrySnapshot,
+        hideText: Boolean
     ) {
         val pad = 12f * density
         titlePaint.textAlign = Paint.Align.LEFT
@@ -563,7 +603,7 @@ class ModuleContentRenderer(
             titlePaint.color = primary
             titlePaint.textSize = 12f * density * scale
             canvas.drawText("${truncate(group.appLabel, 14)} (${group.count})", rect.x + pad, y + 11f * density, titlePaint)
-            if (topItem != null && rowH >= 24f * density) {
+            if (!hideText && topItem != null && rowH >= 24f * density) {
                 bodyPaint.color = secondary
                 bodyPaint.textSize = 10.5f * density * scale
                 canvas.drawText(truncate(topItem.title.ifBlank { topItem.text }, 28), rect.x + pad, y + 23f * density, bodyPaint)

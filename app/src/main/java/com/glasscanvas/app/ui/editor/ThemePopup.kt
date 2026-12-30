@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,17 +84,16 @@ fun ThemePopup(
                     }
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "Also apply matching background", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                Switch(checked = applyMatchingBg, onCheckedChange = { applyMatchingBg = it })
-            }
+            LabeledSwitchRow(
+                label = "Also apply matching background",
+                checked = applyMatchingBg,
+                onCheckedChange = { applyMatchingBg = it },
+                color = Color(0xCCFFFFFF),
+                fontSize = 12.sp
+            )
 
             Text(text = "Card Surface", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            EqualWidthFlow {
                 CardStyle.entries.forEach { style ->
                     val selected = theme.cardStyle == style
                     val label = when (style) {
@@ -108,13 +105,12 @@ fun ThemePopup(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
                             .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
                             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             .clickable { onUpdateTheme { it.copy(cardStyle = style) } }
                             .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text(text = label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium, softWrap = false)
                     }
                 }
             }
@@ -125,17 +121,11 @@ fun ThemePopup(
                 onColorSelected = { argb -> onUpdateTheme { it.copy(accentArgb = argb) } }
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "Accent Rim Glow", color = Color.White, fontSize = 13.sp)
-                Switch(
-                    checked = theme.glowEnabled,
-                    onCheckedChange = { enabled -> onUpdateTheme { it.copy(glowEnabled = enabled) } }
-                )
-            }
+            LabeledSwitchRow(
+                label = "Accent Rim Glow",
+                checked = theme.glowEnabled,
+                onCheckedChange = { enabled -> onUpdateTheme { it.copy(glowEnabled = enabled) } }
+            )
 
             Text(text = "Card Opacity: ${(theme.cardAlpha * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
             Slider(
@@ -159,37 +149,35 @@ fun ThemePopup(
             )
 
             Text(text = "Font Family", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            EqualWidthFlow {
                 FontFamilyChoice.entries.forEach { choice ->
                     val selected = theme.fontFamily == choice
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
                             .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
                             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             .clickable { onUpdateTheme { it.copy(fontFamily = choice) } }
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = choice.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(text = choice.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, softWrap = false)
                     }
                 }
             }
 
             Text(text = "Text Alignment", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            EqualWidthFlow {
                 TextAlignChoice.entries.forEach { align ->
                     val selected = theme.textAlign == align
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
                             .background(if (selected) Color(0x3D7DD3FC) else Color(0x1FFFFFFF), RoundedCornerShape(10.dp))
                             .border(1.dp, if (selected) Color(0xFF7DD3FC) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             .clickable { onUpdateTheme { it.copy(textAlign = align) } }
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
-                        Text(text = align.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(text = align.displayName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, softWrap = false)
                     }
                 }
             }

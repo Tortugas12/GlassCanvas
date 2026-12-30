@@ -12,7 +12,10 @@ sealed interface PresetDecodeResult {
 
 object PresetJsonCodec {
     private const val MAX_JSON_BYTES = 512 * 1024
-    private const val MAX_MODULES_PER_PROFILE = 64
+    const val MAX_MODULES_PER_PROFILE = 64
+
+    /** Far deeper than the editor can build, and far shallower than what exhausts the stack. */
+    private const val MAX_NESTING_DEPTH = 64
 
     private val json = Json {
         prettyPrint = true
@@ -38,6 +41,10 @@ object PresetJsonCodec {
             return PresetDecodeResult.Failure("Preset JSON exceeds the 512 KB size limit.")
         }
 
+        if (exceedsNestingDepth(rawJson)) {
+            return PresetDecodeResult.Failure("This preset has too many folders inside folders to import.")
+        }
+
         val parsed = try {
             json.decodeFromString<PresetConfig>(rawJson)
         } catch (ex: SerializationException) {
@@ -47,6 +54,23 @@ object PresetJsonCodec {
         }
 
         return validateAndSanitize(parsed)
+    }
+
+    /** Counts open brackets outside strings, so a hostile file is refused before it is parsed. */
+    private fun exceedsNestingDepth(rawJson: String): Boolean {
+        var depth = 0
+        var inString = false
+        var isEscaped = false
+        for (c in rawJson) {
+            when {
+                isEscaped -> isEscaped = false
+                inString -> if (c == '\\') isEscaped = true else if (c == '"') inString = false
+                c == '"' -> inString = true
+                c == '{' || c == '[' -> if (++depth > MAX_NESTING_DEPTH) return true
+                c == '}' || c == ']' -> depth--
+            }
+        }
+        return false
     }
 
     private fun validateAndSanitize(preset: PresetConfig): PresetDecodeResult {

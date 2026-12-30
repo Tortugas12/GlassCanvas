@@ -193,7 +193,7 @@ class WeatherRepositoryTest {
         }
         val repo = WeatherRepository(httpClient = client, clockMs = { now })
 
-        val cities = repo.searchCities("Seattle")
+        val cities = repo.searchCities("Seattle").orEmpty()
         assertEquals(1, cities.size)
         val picked = cities.first()
         assertEquals("Seattle, Washington, United States", picked.displayLabel)
@@ -227,5 +227,83 @@ class WeatherRepositoryTest {
         )
         assertEquals("Tokyo", tokyo.snapshot?.locationName)
         assertEquals(4, requestedUrls.size)
+    }
+
+    private class MemoryCache(var saved: CachedForecast? = null) : WeatherCache {
+        override suspend fun load(): CachedForecast? = saved
+        override suspend fun save(forecast: CachedForecast) {
+            saved = forecast
+        }
+    }
+
+    private class FakeClient(private val body: String) : WeatherHttpClient {
+        var calls = 0
+        var isOnline = true
+        var status = 200
+        override suspend fun get(url: String): WeatherHttpResponse {
+            calls++
+            if (!isOnline) throw IOException("Unable to resolve host \"api.open-meteo.com\"")
+            return WeatherHttpResponse(status, body)
+        }
+    }
+
+    @Test
+    fun `a saved forecast is shown after an offline restart`() = runTest {
+        val cache = MemoryCache()
+        val client = FakeClient(sampleForecastJson)
+        WeatherRepository(client, cache, clockMs = { 1_000_000L }).fetchForecast(37.7749, -122.4194, "SF")
+
+        client.isOnline = false
+        val later = 1_000_000L + 7L * 60L * 60L * 1000L
+        val restarted = WeatherRepository(client, cache, clockMs = { later })
+        restarted.restoreSavedForecast()
+        assertEquals("SF", restarted.weatherFlow.value.snapshot?.locationName)
+        assertTrue(restarted.weatherFlow.value.isStale)
+
+        val failed = restarted.fetchForecast(37.7749, -122.4194, "SF")
+        assertNotNull(failed.snapshot)
+        assertFalse(failed.lastError!!.contains("open-meteo"))
+    }
+
+    @Test
+    fun `a failed fetch for a new place does not show the old place's weather`() = runTest {
+        val client = FakeClient(sampleForecastJson)
+        val repo = WeatherRepository(client, MemoryCache(), clockMs = { 1_000_000L })
+        repo.fetchForecast(37.7749, -122.4194, "SF")
+        client.isOnline = false
+        assertNull(repo.fetchForecast(35.68, 139.69, "Tokyo").snapshot)
+    }
+
+    @Test
+    fun `file cache survives a round trip and ignores damage`() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("weather").toFile()
+        try {
+            val file = java.io.File(dir, "forecast.json")
+            val memory = MemoryCache()
+            WeatherRepository(FakeClient(sampleForecastJson), memory).fetchForecast(37.7749, -122.4194, "SF")
+            assertNull(FileWeatherCache(file).load())
+            FileWeatherCache(file).save(memory.saved!!)
+            assertEquals(memory.saved, FileWeatherCache(file).load())
+            file.writeText("{ broken")
+            assertNull(FileWeatherCache(file).load())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `city search tells no matches apart from no connection`() = runTest {
+        fun repoAnswering(answer: () -> WeatherHttpResponse) = WeatherRepository(
+            httpClient = object : WeatherHttpClient {
+                override suspend fun get(url: String): WeatherHttpResponse = answer()
+            }
+        )
+
+        assertEquals(
+            emptyList<GeocodingCity>(),
+            repoAnswering { WeatherHttpResponse(200, "{}") }.searchCities("Xyzzy")
+        )
+        assertNull(repoAnswering { throw java.io.IOException("offline") }.searchCities("Berlin"))
+        assertNull(repoAnswering { WeatherHttpResponse(503, "") }.searchCities("Berlin"))
     }
 }

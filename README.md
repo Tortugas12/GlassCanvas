@@ -20,7 +20,7 @@ Design freeform frosted-glass home screens with live telemetry, One UI–style a
 - **Global Search & Universal Keyboard-Aware Popups:**
   - Searches **Apps**, **Files** (`MediaStore` + `FileProvider`-backed All Files Access), **Chrome** (web search & direct URLs), and an **instant math calculator**, with `.imePadding()` lift & recenter across both overlay sheets and Editor popups.
 - **Zero-Drain OLED, Light/Dark Glass & Organic Shaders:**
-  - True 0-fps idle on `OLED_PURE_BLACK` in both the wallpaper engine and `EditorActivity`, full light/dark contrast across **Solar Glass (Light)** and dark themes, true multi-point **Organic Mesh Gradient** + live AGSL shaders, and a dedicated **Battery Manager** popup with 24-hour signed `%` delta graph.
+  - No animation on `OLED_PURE_BLACK` in the wallpaper engine or `EditorActivity`: it redraws only when a card has something new to show, such as the clock each minute or updated system stats, full light/dark contrast across **Solar Glass (Light)** and dark themes, true multi-point **Organic Mesh Gradient** + live AGSL shaders, and a dedicated **Battery Manager** popup with 24-hour signed `%` delta graph.
 
 ---
 
