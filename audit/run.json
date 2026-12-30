@@ -1,1 +1,10 @@
-{"run": 1, "note": "pilot", "jobs": [{"device": "phone36", "suite": "pilot"}]}
+{
+ "run": 2,
+ "note": "pilot",
+ "jobs": [
+  {
+   "device": "phone36",
+   "suite": "pilot"
+  }
+ ]
+}
