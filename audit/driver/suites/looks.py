@@ -10,6 +10,16 @@ def variance(im):
     return round(sum(ImageStat.Stat(im).stddev), 1)
 
 
+def find_pack(d, pk):
+    """The packs sit in a sideways list."""
+    for _ in range(8):
+        n = d.find(pk)
+        if n: return d.tap(*n.c)
+        y = max(x.c[1] for x in d.dump() if x.text in PACKS); W = d.size()[0]
+        d.swipe(W * .8, y, W * .35, y, 500); time.sleep(1)
+    raise AuditFail(pk + " not found")
+
+
 def run(d):
     d.sh(f"cmd notification allow_listener {PKG}/.data.telemetry.GlassNotificationListenerService")
     d.fixture(notify=4, media=True)
@@ -34,7 +44,7 @@ def run(d):
         with d.check("theme-pack-" + pk, "applies theme and matching background"):
             seed_editor(d, preset("t", ALL)); before = db(d)[0]["theme"]; pill(d, "Global Theme")
             if pk == PACKS[0]: d.snap("theme-popup")
-            d.tap_label(pk, scroll=True); time.sleep(.5); d.expect(db(d)[0]["theme"] != before, "theme unchanged"); d.wait("Done"); d.tap_label("Done"); time.sleep(4); d.snap("pack-" + pk)
+            find_pack(d, pk); time.sleep(.8); d.expect(db(d)[0]["theme"] != before, "theme unchanged"); d.wait("Done"); d.tap_label("Done"); time.sleep(4); d.snap("pack-" + pk)
     with d.check("theme-sliders-extremes", "min and max of each slider"):
         seed_editor(d, preset("ts", ALL, "MESH_GRADIENT"))
         for f in (0, 1):
@@ -62,6 +72,6 @@ def run(d):
         time.sleep(1); d.snap("bg-photo-choice"); d.tap_label("Pick Wallpaper Photo", scroll=True); time.sleep(4); d.snap("picker"); ph = [n for n in d.dump() if re.search(r"(?i)^photo taken|^media|\.jpg", n.desc)]
         if not ph: raise Blocked("no photo node in system picker: " + str(d.labels()))
         d.tap(*ph[0].c); time.sleep(3); b = db(d)[0]["background"]; d.note(str(b.get("imageUri"))); d.expect(b.get("imageUri"), "no uri saved"); d.key("KEYCODE_BACK"); d.snap("photo-applied"); v = variance(d.last)
-        d.sh(f"kill -9 $(pidof {PKG})"); time.sleep(2); d.editor(); time.sleep(3); d.snap("photo-after-restart"); d.note(f"variance {v} -> {variance(d.last)}"); d.expect(abs(v - variance(d.last)) < 25, "photo gone after restart")
+        d.kill(); time.sleep(2); d.editor(); time.sleep(3); d.snap("photo-after-restart"); d.note(f"variance {v} -> {variance(d.last)}"); d.expect(abs(v - variance(d.last)) < 25, "photo gone after restart")
     with d.check("photo-deleted", "missing photo falls back without a crash"):
         d.sh("rm /sdcard/Pictures/*.jpg"); seed_editor(d, preset("pd", ALL, "CUSTOM_IMAGE", imageUri="content://media/external/images/media/999999")); time.sleep(2); d.snap("photo-missing")

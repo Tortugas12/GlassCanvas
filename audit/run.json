@@ -1,6 +1,6 @@
 {
- "run": 6,
- "note": "full matrix",
+ "run": 7,
+ "note": "full matrix after harness fixes",
  "jobs": [
   {
    "device": "phone36",
@@ -93,6 +93,10 @@
   {
    "device": "fold36",
    "suite": "smoke"
+  },
+  {
+   "device": "phone36",
+   "suite": "extras"
   }
  ]
 }

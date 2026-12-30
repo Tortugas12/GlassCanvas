@@ -66,7 +66,7 @@ def run(d):
     with d.check("weather-loaded", "5-day forecast"):
         d.seed(preset("w", [mod("WEATHER", .06, .3, .88, .14, weatherCity="Tokyo", weatherLat=35.68, weatherLon=139.69)])); d.home(); time.sleep(6); d.snap("home-weather"); d.sheet("WeatherForecast"); time.sleep(2); d.snap("weather-tokyo"); l = d.labels(); d.note(str(l)); d.expect(any("°" in x and "--" not in x for x in l), "no temperature"); close(d)
     with d.check("weather-survives-restart-offline", "last forecast shown when offline, as documented"):
-        d.sh("svc wifi disable; svc data disable"); d.sh(f"kill -9 $(pidof {PKG})"); time.sleep(3); d.home(); time.sleep(4); d.snap("home-weather-offline"); d.sheet("WeatherForecast"); time.sleep(3); d.snap("weather-offline"); l = d.labels(); d.note(str(l)); d.expect(any(re.search(r"\d+°", x) for x in l), "cached forecast is gone after a restart")
+        d.sh("svc wifi disable; svc data disable"); d.kill(); time.sleep(3); d.home(); time.sleep(4); d.snap("home-weather-offline"); d.sheet("WeatherForecast"); time.sleep(3); d.snap("weather-offline"); l = d.labels(); d.note(str(l)); d.expect(any(re.search(r"\d+°", x) for x in l), "cached forecast is gone after a restart")
     with d.check("weather-recovers", "forecast loads when the network returns"):
         close(d); d.home(); d.sh("svc wifi enable; svc data enable"); time.sleep(45); d.snap("home-weather-online"); d.sheet("WeatherForecast"); time.sleep(3); l = d.labels(); d.snap("weather-recovered"); d.expect(any(re.search(r"\d+°", x) for x in l), "still empty 45 s after the network came back"); close(d)
     with d.check("system-stats"): d.sheet("SystemStats"); time.sleep(1.5); d.snap("stats"); d.note(str(d.labels())); close(d)

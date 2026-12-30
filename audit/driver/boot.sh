@@ -16,10 +16,10 @@ IMG="system-images;android-$API;google_apis;x86_64"
 (yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
 sdkmanager --install emulator platform-tools "$IMG" | tail -2
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-PROFILE=(); [ "$DEV" = fold36 ] && PROFILE=(-d pixel_fold)
+PROFILE=(); [ "$DEV" = fold36 ] && PROFILE=(-d pixel_fold); [ "$DEV" = tablet36 ] && PROFILE=(-d pixel_tablet)
 echo no | avdmanager create avd -f -n audit -k "$IMG" "${PROFILE[@]}"
 CFG=$ANDROID_AVD_HOME/audit.avd/config.ini
-if [ "$DEV" != fold36 ]; then
+if [ "$DEV" != fold36 ] && [ "$DEV" != tablet36 ]; then
   sed -i '/^hw.lcd\|^skin\|^hw.device/d' "$CFG"
   printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nskin.name=%sx%s\nskin.path=_no_skin\n' $W $H $D $W $H >> "$CFG"
 fi

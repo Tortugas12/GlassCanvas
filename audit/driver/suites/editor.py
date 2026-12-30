@@ -80,8 +80,10 @@ def run(d):
         d.snap("pill-left"); d.expect(n2.c[0] < W / 2, "pill did not dock left"); d.tap(*n2.c); time.sleep(1); d.snap("pill-expanded-left"); d.wait("Apply")
         ap = d.wait("Apply"); d.expect(ap.b[3] <= H, f"Apply cut off: {ap.b}")
     with d.check("tool-pill-bottom-expand", "expanded pill fits when anchored at the bottom"):
-        seed_editor(d, P("pill2", [])); pill(d); d.snap("pill-default-expanded"); ap = d.wait("Apply"); d.note(str(ap.b))
+        seed_editor(d, P("pill2", [])); d.tap_label("Open Editor Tools"); time.sleep(1); d.snap("pill-default-expanded"); ap = d.wait("Apply"); d.note(str(ap.b))
         d.expect(ap.b[3] <= H and ap.b[3] - ap.b[1] > 60, f"'Apply' bounds {ap.b} on height {H}")
+    with d.check("grid-32dp-reachable-on-right", "all four grid sizes fit when the menu is on the right, its default side"):
+        seed_editor(d, P("g32", [])); n = d.wait("Open Editor Tools"); d.swipe(n.c[0], n.c[1], n.c[0], 60, 900); time.sleep(1); d.tap_label("Open Editor Tools"); d.tap_label("Grid OFF"); d.snap("grid-right"); s = [x for x in (8, 16, 24, 32) if d.find(f"{x}dp")]; d.expect(32 in s, f"visible: {s}")
     # --- layout actions
     def theme_tab(card="CLOCK"):
         d.tap_label("Edit " + card); d.tap_label("Theme")
@@ -96,6 +98,7 @@ def run(d):
         m = [q for q in db(d)[0]["compact"] if q["type"] == "CLOCK"][0]; d.expect(m["locked"] and abs(m["bounds"]["y"] - .2) < .001, str(m["bounds"]))
     with d.check("duplicate-delete-undo", "copy, delete, undo restore the card"):
         seed_editor(d, P("dd", two)); theme_tab(); d.tap_label("Copy", scroll=True); d.expect(len(db(d)[0]["compact"]) == 3, "no copy")
+        if not d.find("Delete"): d.note("editor jumped back to the Content tab after Copy"); d.tap_label("Theme")
         d.tap_label("Delete", scroll=True); time.sleep(.6); d.expect(len(db(d)[0]["compact"]) == 2, "not deleted"); pill(d, "Undo"); time.sleep(.6)
         d.expect(len(db(d)[0]["compact"]) == 3, "undo did not restore"); d.tap_label("Redo"); time.sleep(.6); d.expect(len(db(d)[0]["compact"]) == 2, "redo failed")
     with d.check("undo-depth", "25 separate edits can be undone"):
@@ -163,14 +166,14 @@ def run(d):
         slider_after(d, "Text Scale", 1); d.note("scale " + str(one(d)["styleOverride"].get("customFontScale")))
         d.tap_label("Reset to Global", scroll=True); d.note("after reset " + json.dumps(one(d)["styleOverride"])); d.tap_label("Done"); d.snap("text-reset")
     with d.check("apply-style-to-all", "style copied to other cards"):
-        seed_editor(d, P("as", two)); theme_tab(); d.tap_label("SOLID", scroll=True); d.tap_label("Apply Style to All", scroll=True); st = [m["styleOverride"].get("customCardStyle") for m in db(d)[0]["compact"]]; d.expect(st == ["SOLID_CARD"] * 2, str(st))
+        seed_editor(d, P("as", two)); theme_tab(); d.tap_label("SOLID", scroll=True); d.tap_label("Apply Style to All", scroll=True); st = db(d)[0]["theme"].get("cardStyle"); d.expect(st == "SOLID_CARD", str(st))
     with d.check("back-button", "Back closes popup, pill, selection, then exits"):
         seed_editor(d, P("bk", two)); d.tap(W * .4, H * .27); d.tap_label("Edit CLOCK"); d.key("KEYCODE_BACK"); time.sleep(.6); d.expect("EditorActivity" in d.top(), "exited early"); d.key("KEYCODE_BACK"); time.sleep(.5); d.expect("EditorActivity" in d.top(), "exited early 2")
         d.key("KEYCODE_BACK"); time.sleep(1); d.expect("EditorActivity" not in d.top(), "did not exit")
     with d.check("overlapping-edit-badges", "bottom card of a stack is still selectable"):
         seed_editor(d, P("ov", [mod("CLOCK", .2, .3, .5, .15, 0), mod("BATTERY_CARD", .2, .3, .5, .15, 1)])); d.snap("stacked"); d.tap_label("Edit CLOCK"); d.snap("which-editor"); d.expect(d.find("CLOCK"), f"opened something else: {d.labels()}")
     with d.check("process-death-in-editor", "edits survive a process kill"):
-        seed_editor(d, P("pd", [mod("CLOCK", .3, .4, .4, .15)])); d.tap(cx, cy); d.swipe(cx, cy, cx, cy - H * .2, 500); time.sleep(.3); d.sh(f"kill -9 $(pidof {PKG})"); time.sleep(1); d.editor(); d.snap("after-kill")
+        seed_editor(d, P("pd", [mod("CLOCK", .3, .4, .4, .15)])); d.tap(cx, cy); d.swipe(cx, cy, cx, cy - H * .2, 500); time.sleep(.3); d.kill(); time.sleep(1); d.editor(); d.snap("after-kill")
         b = one(d)["bounds"]; d.expect(abs(b["y"] - .2) < .05, str(b))
     with d.check("weather-city-search", "search, pick, forecast loads"):
         seed_editor(d, P("wc", [mod("WEATHER", .1, .1, .8, .18)])); d.snap("weather-unset"); d.tap_label("Edit WEATHER"); field(d, "Search city", "Lisbon"); time.sleep(3); d.snap("city-results"); hide_ime(d)

@@ -41,6 +41,8 @@ class Dev:
         self.results, self.n = [], 0
         self.metrics = {}
         self.t0 = time.time()
+        self.cur = {"id": "setup", "notes": "", "shots": []}
+        self.last_kill, self.want_wall, self.reapply = 0, False, None
 
     # --- shell
     def adb(self, *a, timeout=120, binary=False):
@@ -91,11 +93,18 @@ class Dev:
             return ["<no tree>"]
 
     def scroll_find(self, label, exact=True, swipes=10):
+        moved = False
         for _ in range(swipes):
             nodes = self.dump()
             n = self.find(label, nodes, exact)
-            if n:
+            if n and not moved:
                 return n
+            if n:
+                time.sleep(.7)
+                n = self.find(label, exact=exact)
+                if n:
+                    return n
+            moved = True
             sc = [x for x in nodes if x.a.get("scrollable") == "true"]
             if not sc:
                 break
@@ -192,6 +201,9 @@ class Dev:
             if mine and not allow_crash:
                 r["status"] = "fail"
                 r["notes"] += "\nCRASH/ANR: " + "\n".join(cr[:14])
+                if any("am_anr" in x for x in mine):
+                    f = self.sh("ls -t /data/anr | head -1")
+                    self.save(f"anr-{re.sub(r'[^A-Za-z0-9_-]+', '-', id)}.txt", self.sh(f"head -c 400000 /data/anr/{f}"))
             if r["status"] != "pass":
                 r["shots"].append(self.shot(id + "-end"))
                 self.save(f"log-{re.sub(r'[^A-Za-z0-9_-]+', '-', id)}.txt", self.adb("logcat", "-d", "-v", "time")[-60000:])
@@ -228,9 +240,39 @@ class Dev:
         if "Success" not in o:
             raise RuntimeError(o)
 
-    def editor(self):
+    def editor(self, label=None):
+        """Opens the editor and waits until it is drawn. The app shows its default layout until the saved one is
+        loaded, so pass a label of the expected layout before acting on it."""
         self.sh(f"am start -W -n {EDITOR}")
-        time.sleep(2)
+        end = time.time() + 45
+        while time.time() < end:
+            try:
+                nodes = self.dump(2)
+            except Blocked:
+                continue
+            w = self.find("Wait", nodes)
+            if w and self.find("isn't responding", nodes, exact=False):
+                self.note("ANR dialog while the editor was starting")
+                self.tap(*w.c)
+                time.sleep(2)
+                continue
+            if self.find(label, nodes, exact=False) if label else any(n.pkg == PKG and (n.text or n.desc) for n in nodes):
+                break
+            time.sleep(.5)
+        time.sleep(1)
+
+    def kill(self):
+        """Android drops a live wallpaper whose process dies twice within 10 s, so kills are spaced out."""
+        gap = 13 - (time.time() - self.last_kill)
+        if gap > 0:
+            time.sleep(gap)
+        self.sh(f"kill -9 $(pidof {PKG})")
+        self.last_kill = time.time()
+
+    def ensure_wallpaper(self):
+        if self.want_wall and not self.wallpaper_active():
+            self.note("HARNESS: wallpaper was gone, applied again")
+            self.reapply(self)
 
     def sheet(self, name, **extras):
         ex = " ".join(f"--{'ei' if isinstance(v, int) else 'es'} {k} {shlex.quote(str(v))}" for k, v in extras.items())
@@ -243,8 +285,9 @@ class Dev:
 
     def seed(self, preset, wait=3.0):
         """Replaces every stored preset with this one, then restarts the app process."""
-        if not self.pid():
+        if "No such" in self.sh(f"ls {DB}"):
             self.editor()
+            time.sleep(4)
         q = lambda s: "'" + s.replace("'", "''") + "'"
         j = lambda k, d: q(json.dumps(preset.get(k, d)))
         sql = ("BEGIN; DELETE FROM presets; INSERT INTO presets(id,name,schemaVersion,isBuiltIn,updatedAtEpochMs,theme,background,snapSettings,compactModules,expandedModules) VALUES("
@@ -255,8 +298,9 @@ class Dev:
         o = self.sh(f"sqlite3 {DB} < /data/local/tmp/seed.sql")
         if o:
             raise RuntimeError("seed failed: " + o)
-        self.sh(f"kill -9 $(pidof {PKG})")
+        self.kill()
         time.sleep(wait)
+        self.ensure_wallpaper()
 
     def wallpaper(self):
         return self.sh("dumpsys wallpaper")
@@ -291,7 +335,7 @@ class Dev:
         g = lambda p: int(m.group(1)) if (m := re.search(p, t)) else None
         p = self.pid(pkg)
         return {"pss_kb": g(r"TOTAL PSS:\s+(\d+)"), "java_kb": g(r"Java Heap:\s+(\d+)"), "native_kb": g(r"Native Heap:\s+(\d+)"), "graphics_kb": g(r"Graphics:\s+(\d+)"),
-                "threads": int(self.sh(f"ls /proc/{p}/task | wc -l") or 0), "fds": int(self.sh(f"ls /proc/{p}/fd | wc -l") or 0)}
+                "threads": len(self.sh(f"ls /proc/{p}/task").split()) if p else None, "fds": len(self.sh(f"ls /proc/{p}/fd").split()) if p else None}
 
 
 def mod(type, x, y, w, h, z=0, id=None, style=None, **config):

@@ -4,6 +4,17 @@ from lib import *
 
 
 def apply_wallpaper(d):
+    for i in range(3):
+        try:
+            return apply_once(d)
+        except (AuditFail, Blocked) as e:
+            if i == 2:
+                raise
+            d.note(f"HARNESS: apply attempt {i + 1} failed: {str(e)[:200]}")
+            d.home()
+
+
+def apply_once(d):
     """Applies the wallpaper through the app's own Apply button and the system picker."""
     d.editor()
     pill(d)
@@ -33,6 +44,7 @@ def apply_wallpaper(d):
             pass
     d.home()
     d.expect(d.wallpaper_active(), "wallpaper not active after picker; saw " + str(d.labels()))
+    d.want_wall, d.reapply = True, apply_wallpaper
 
 
 def direct_wallpaper(d):
@@ -64,7 +76,7 @@ def pill(d, item=None):
     if not d.find("Cards", nodes) or not d.find("Close", nodes):
         n = d.wait("Open Editor Tools", 40)
         if n.c[1] > d.size()[1] * .15:
-            d.swipe(n.c[0], n.c[1], n.c[0], 60, 900)
+            d.swipe(n.c[0], n.c[1], 110, 60, 900)
             time.sleep(.8)
         d.tap_label("Open Editor Tools")
         time.sleep(.8)
@@ -89,6 +101,14 @@ def slider_after(d, label_rx, frac):
     n = d.scroll_find(label_rx, exact=False)
     nodes = d.dump()
     n = d.find(label_rx, nodes, exact=False)
+    if not any(x.cls.endswith("SeekBar") and x.b[1] >= n.b[1] for x in nodes):
+        sc = max((x for x in nodes if x.a.get("scrollable") == "true"), key=lambda x: x.b[3] - x.b[1]).b
+        d.swipe(sc[0] + 12, sc[1] + (sc[3] - sc[1]) * .7, sc[0] + 12, sc[1] + (sc[3] - sc[1]) * .4, 500)
+        time.sleep(1.2)
+        nodes = d.dump()
+        n = d.find(label_rx, nodes, exact=False)
+        if not n:
+            raise AuditFail(f"'{label_rx}' scrolled away")
     sl = sorted((x for x in nodes if x.cls.endswith("SeekBar") and x.b[1] >= n.b[1]), key=lambda x: x.b[1])
     if not sl:
         raise AuditFail(f"no slider under '{label_rx}'")
@@ -102,7 +122,9 @@ def slider_after(d, label_rx, frac):
 def seed_editor(d, p):
     d.seed(p, wait=1)
     d.home()
-    d.editor()
+    t = {m["type"] for m in p["compactModules"] + p["expandedModules"] if m.get("visible", True)}
+    d.editor("^Edit (" + "|".join(t) + ")$" if t else "Tap the tool button")
+    time.sleep(1.5)
 
 
 def field(d, label, text, clear=True):

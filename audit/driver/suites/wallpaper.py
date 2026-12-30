@@ -7,6 +7,7 @@ Y, HT = .30, .14   # an area of the first home page that holds no icons
 
 def onhome(d, mods, bg="SOLID_COLOR", **k):
     d.seed(preset("w", mods, bg, **k)); d.home(); time.sleep(2.5)
+    if not d.wallpaper_active(): raise Blocked("wallpaper is not active")
 
 
 def tapcard(d, x=.5, y=Y + HT / 2, wait=2.5):
@@ -66,12 +67,13 @@ def run(d):
     with d.check("clock-updates", "clock with seconds ticks"):
         onhome(d, [mod("CLOCK", .06, Y, .88, HT, showSeconds=True)]); d.shot("t0"); a = d.last; time.sleep(2.2); d.snap("t1"); d.expect(list(a.crop((60, int(H * Y), W - 60, int(H * (Y + HT)))).getdata()) != list(d.last.crop((60, int(H * Y), W - 60, int(H * (Y + HT)))).getdata()), "clock frozen")
     with d.check("telemetry-after-quick-hide-show", "live data still updates after fast app switches"):
-        onhome(d, [mod("BATTERY_CARD", .06, Y, .88, HT)]); d.sh("dumpsys battery set level 80"); time.sleep(3); bad = []
+        onhome(d, [mod("BATTERY_CARD", .06, Y, .88, HT)]); d.sh("dumpsys battery set level 80"); time.sleep(3); bad = []; prev = None
         for i in range(12):
             d.sh(f"am start -W -a android.settings.SETTINGS"); time.sleep([2.0, 2.2, 1.8, 2.5][i % 4]); d.key("KEYCODE_HOME"); time.sleep(3); lv = 20 + i * 5; d.sh(f"dumpsys battery set level {lv}"); time.sleep(3)
-            r = d.sh(f"dumpsys activity broadcasts | grep -A0 'BATTERY_CHANGED' | head -40"); reg = "glasscanvas" in d.sh(f"dumpsys activity broadcasts registered | grep -A3 -i 'ReceiverList.*{PKG}' | head"); d.shot(f"bat-{lv}")
-            if not reg: bad.append(i)
-        d.sh("dumpsys battery reset"); d.note(f"receiver missing after cycles {bad} (compare bat-* screenshots)"); 
+            d.shot(f"bat-{lv}"); im = d.last.crop((60, int(H * Y), W - 60, int(H * (Y + HT))))
+            if prev is not None and list(im.getdata()) == list(prev.getdata()): bad.append(i)
+            prev = im
+        d.sh("dumpsys battery reset"); d.expect(not bad, f"battery card did not change after cycles {bad}")
     with d.check("reboot", "wallpaper returns after a reboot"):
         onhome(d, [mod("CLOCK", .06, Y, .88, HT)]); d.adb("reboot"); time.sleep(20); d.adb("wait-for-device", timeout=300)
         for _ in range(100):

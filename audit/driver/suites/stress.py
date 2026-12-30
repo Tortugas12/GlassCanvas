@@ -39,7 +39,7 @@ def run(d):
     d.sh(f"cmd locale set-app-locales {PKG} --user 0 --locales ''")
     with d.check("timezone-change", "clock follows the new zone"): d.home(); time.sleep(2); d.snap("tz0"); d.sh("cmd alarm set-timezone Pacific/Auckland"); time.sleep(3); d.snap("tz1"); d.note(d.sh("date")); d.sh("cmd alarm set-timezone Etc/UTC")
     with d.check("system-24h-setting", "new clocks follow the phone's 24-hour setting"): d.sh("settings put system time_12_24 24"); d.seed(preset("h", [mod("CLOCK", .06, .3, .88, .14)])); d.home(); time.sleep(2); d.snap("sys24"); d.note("manual review; use24HourClock default is false")
-    with d.check("low-memory", "recovers after being killed for memory"): d.home(); d.sh(f"am send-trim-memory {PKG} COMPLETE; am kill {PKG}; kill -9 $(pidof {PKG})"); time.sleep(5); d.expect(d.wallpaper_active() and d.pid(), "not restarted"); d.snap("restarted")
+    with d.check("low-memory", "recovers after being killed for memory"): d.home(); d.sh(f"am send-trim-memory {PKG} COMPLETE"); d.kill(); time.sleep(5); d.expect(d.wallpaper_active() and d.pid(), "not restarted"); d.snap("restarted")
     with d.check("full-storage", "edits on a full disk never corrupt presets"):
         seed_editor(d, preset("fs", [mod("CLOCK", .3, .4, .4, .15)])); free = int(d.sh("df /data | tail -1").split()[3]); d.sh(f"fallocate -l {max(free-200,1)}K /data/local/tmp/fill; dd if=/dev/zero of=/data/local/tmp/fill2 bs=4k 2>/dev/null", timeout=300); d.note(d.sh("df /data | tail -1"))
         d.tap(W * .5, H * .475)

@@ -31,10 +31,10 @@ def run(d):
     with d.check("restore-wallpaper"):
         if not d.wallpaper_active(): apply_wallpaper(d)
     with d.check("editor-main-thread-start", "main-thread stalls at start"):
-        d.home(); d.sh(f"kill -9 $(pidof {PKG})"); time.sleep(2); d.adb("logcat", "-c"); d.editor(); time.sleep(3); s = re.findall(r"Skipped (\d+) frames", d.adb("logcat", "-d", "-s", "Choreographer")); d.metric("editor-start-skipped-frames", s)
+        d.home(); d.kill(); time.sleep(2); d.adb("logcat", "-c"); d.editor(); time.sleep(3); s = re.findall(r"Skipped (\d+) frames", d.adb("logcat", "-d", "-s", "Choreographer")); d.metric("editor-start-skipped-frames", s)
         g = d.sh(f"dumpsys gfxinfo {PKG} | head -40"); d.save("gfx-start.txt", g)
     with d.check("trace-editor-start", "where start time goes"):
-        d.home(); d.sh(f"kill -9 $(pidof {PKG})"); time.sleep(2); d.sh("atrace --async_start -a " + PKG + " -b 16384 view gfx am wm res dalvik sched"); d.editor(); time.sleep(3); t = d.sh("atrace --async_stop", timeout=120); lines = [l for l in t.splitlines() if "tracing_mark_write" in l]; d.save("trace-start.txt", "\n".join(lines)[:1500000])
+        d.home(); d.kill(); time.sleep(2); d.sh("atrace --async_start -a " + PKG + " -b 16384 view gfx am wm res dalvik sched"); d.editor(); time.sleep(3); t = d.sh("atrace --async_stop", timeout=120); lines = [l for l in t.splitlines() if "tracing_mark_write" in l]; d.save("trace-start.txt", "\n".join(lines)[:1500000])
     with d.check("sheet-open-time", "launch time of each sheet"):
         r = {}
         for s in SHEETS:
