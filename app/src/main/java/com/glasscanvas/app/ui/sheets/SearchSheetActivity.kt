@@ -3,7 +3,6 @@ package com.glasscanvas.app.ui.sheets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.core.net.toUri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
@@ -18,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.telemetry.GlobalSearchResults
 import com.glasscanvas.app.data.telemetry.InstalledAppEntry
@@ -220,7 +221,7 @@ class SearchSheetActivity : ComponentActivity() {
                             .focusRequester(focusRequester)
                     )
 
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -229,7 +230,7 @@ class SearchSheetActivity : ComponentActivity() {
                             FilterChip(
                                 selected = selected,
                                 onClick = { selectedTabName = tab.name },
-                                label = { Text(tab.label, fontSize = 12.sp) },
+                                label = { Text(tab.label, fontSize = 12.sp, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = accentColor.copy(alpha = 0.28f),
                                     selectedLabelColor = sheetInk(),

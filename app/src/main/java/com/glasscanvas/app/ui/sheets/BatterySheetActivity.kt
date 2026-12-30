@@ -205,7 +205,8 @@ class BatterySheetActivity : ComponentActivity() {
                                 text = "24-Hour Battery History",
                                 color = sheetInk(),
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             val delta = if (samples.size >= 2) {
                                 samples.last().percent - samples.first().percent
@@ -227,6 +228,7 @@ class BatterySheetActivity : ComponentActivity() {
                             Text(
                                 text = deltaText,
                                 color = deltaColor,
+                                softWrap = false,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

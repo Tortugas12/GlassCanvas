@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -65,16 +63,12 @@ fun ModuleEditorPopup(
         modifier = modifier
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            EqualWidthFlow {
                 CardDesignTab.entries.forEach { tab ->
                     val selected = selectedTab == tab
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
                             .background(
                                 if (selected) accentColor.copy(alpha = 0.25f) else Color(0x18FFFFFF),
                                 RoundedCornerShape(10.dp)
@@ -85,13 +79,14 @@ fun ModuleEditorPopup(
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable { selectedTab = tab }
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
                         Text(
                             text = tab.label,
                             color = if (selected) accentColor else Color.White,
                             fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            softWrap = false
                         )
                     }
                 }

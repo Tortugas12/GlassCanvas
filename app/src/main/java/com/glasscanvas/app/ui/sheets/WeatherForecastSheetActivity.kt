@@ -297,7 +297,12 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Text(text = day.dateIso, color = sheetInk(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(text = day.condition.label, color = sheetInk(0xCC / 255f), fontSize = 12.sp)
+                                Text(
+                                    text = day.condition.label,
+                                    color = sheetInk(0xCC / 255f),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
                                 Text(
                                     text = WeatherForecastFormatter.formatRange(day, snap.useFahrenheit),
                                     color = accentColor,

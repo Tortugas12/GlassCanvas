@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,14 +36,14 @@ fun PresetsPopup(
 ) {
     GlassPopupContainer(title = "Presets", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = onDuplicateCurrent, modifier = Modifier.weight(1f)) {
+            EqualWidthFlow(spacing = 8.dp) {
+                Button(onClick = onDuplicateCurrent) {
                     Text(text = "Duplicate", fontSize = 12.sp, softWrap = false)
                 }
-                OutlinedButton(onClick = onImportJson, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onImportJson) {
                     Text(text = "Import", color = Color.White, fontSize = 12.sp, softWrap = false)
                 }
-                OutlinedButton(onClick = onExportJson, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onExportJson) {
                     Text(text = "Export", color = Color.White, fontSize = 12.sp, softWrap = false)
                 }
             }
