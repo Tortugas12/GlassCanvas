@@ -167,4 +167,27 @@ class PresetRepositoryTest {
             state.value = state.value.copy(showSafeAreaGuides = show)
         }
     }
+
+    @Test
+    fun duplicatePreset_numbersCopiesInsteadOfRepeatingTheWord() = runTest {
+        var counter = 0
+        val repo = PresetRepository(
+            presetDao = FakePresetDao(),
+            preferences = FakeDisplayPreferencesStore(),
+            idGenerator = { "copy-${++counter}" }
+        )
+        repo.ensureSeeded()
+        val original = repo.getById(BuiltInTemplates.AURORA_HUD_ID)!!
+
+        val first = repo.duplicatePreset(original.id)!!
+        val second = repo.duplicatePreset(first.id)!!
+        val third = repo.duplicatePreset(original.id)!!
+
+        assertEquals(
+            listOf("${original.name} Copy", "${original.name} Copy 2", "${original.name} Copy 3"),
+            listOf(first.name, second.name, third.name)
+        )
+        // Names piled up by earlier versions are tidied too.
+        assertEquals("Night Copy", nextCopyName("Night Copy Copy Copy", emptySet()))
+    }
 }

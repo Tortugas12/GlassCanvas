@@ -73,7 +73,10 @@ class PresetRepository(
 
     suspend fun duplicatePreset(sourceId: String, newName: String? = null): PresetConfig? = storageOrNull {
         val source = presetDao.getById(sourceId)?.toDomain() ?: return@storageOrNull null
-        val copyName = newName?.trim()?.takeIf { it.isNotEmpty() } ?: "${source.name} Copy"
+        val copyName = newName?.trim()?.takeIf { it.isNotEmpty() } ?: nextCopyName(
+            sourceName = source.name,
+            takenNames = presetDao.getAll().map { it.name }.toSet()
+        )
         val duplicated = source.copy(
             id = idGenerator(),
             name = copyName,
@@ -137,4 +140,14 @@ class PresetRepository(
             remaining.firstOrNull { it.id == activeId } ?: remaining.first()
         }
     }
+}
+
+private val COPY_SUFFIX = Regex("""( Copy( \d+)?)+$""")
+
+/** "Night" gives "Night Copy", then "Night Copy 2", also when the copy itself is duplicated. */
+internal fun nextCopyName(sourceName: String, takenNames: Set<String>): String {
+    val firstCopy = sourceName.replace(COPY_SUFFIX, "") + " Copy"
+    return generateSequence(1) { it + 1 }
+        .map { number -> if (number == 1) firstCopy else "$firstCopy $number" }
+        .first { it !in takenNames }
 }
