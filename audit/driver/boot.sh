@@ -32,6 +32,13 @@ for i in $(seq 1 150); do
   [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3
 done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -50 emulator.log; exit 1; }
-adb root; sleep 3; adb wait-for-device
+for i in $(seq 1 20); do
+  adb root || true; sleep 4; timeout 60 adb wait-for-device || true
+  [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
+done
+[ "$(adb shell id -u | tr -d '\r')" = 0 ] || { echo "no root shell"; exit 1; }
+# Let first-boot work settle, otherwise the first launches are measured against it.
+for i in $(seq 1 30); do adb shell pm path com.android.settings >/dev/null 2>&1 && break; sleep 2; done
+sleep 20
 adb shell getprop ro.build.fingerprint
 [ -n "${GITHUB_PATH:-}" ] && echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
