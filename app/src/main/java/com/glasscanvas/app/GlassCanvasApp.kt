@@ -11,6 +11,7 @@ import com.glasscanvas.app.data.telemetry.DeviceDisplayInspector
 import com.glasscanvas.app.data.telemetry.DockIconCache
 import com.glasscanvas.app.data.telemetry.DockUtilityExecutor
 import com.glasscanvas.app.data.telemetry.FaviconFetcher
+import com.glasscanvas.app.data.telemetry.FileWeatherCache
 import com.glasscanvas.app.data.telemetry.GlobalSearchEngine
 import com.glasscanvas.app.data.telemetry.InstalledMediaAppScanner
 import com.glasscanvas.app.data.telemetry.LocationResolver
@@ -22,6 +23,7 @@ import com.glasscanvas.app.data.telemetry.SystemStatsProvider
 import com.glasscanvas.app.data.telemetry.SystemToggleStateTracker
 import com.glasscanvas.app.data.telemetry.TelemetryHub
 import com.glasscanvas.app.data.telemetry.WeatherRepository
+import com.glasscanvas.app.data.telemetry.networkAvailabilityFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,7 +72,7 @@ class GlassCanvasApp : Application() {
     }
 
     val weatherRepository: WeatherRepository by lazy {
-        WeatherRepository()
+        WeatherRepository(cache = FileWeatherCache(this))
     }
 
     val calendarRepository: CalendarRepository by lazy {
@@ -133,7 +135,8 @@ class GlassCanvasApp : Application() {
             weatherRepository = weatherRepository,
             mediaSessionController = mediaSessionController,
             presetRepository = presetRepository,
-            systemToggleStateTracker = systemToggleStateTracker
+            systemToggleStateTracker = systemToggleStateTracker,
+            networkAvailability = networkAvailabilityFlow()
         )
     }
 

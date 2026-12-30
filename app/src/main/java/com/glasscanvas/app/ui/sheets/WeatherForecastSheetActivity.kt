@@ -284,6 +284,10 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                             }
                         }
 
+                        weatherState.lastError?.let { error ->
+                            Text(text = error, color = sheetInk(0xCC / 255f), fontSize = 12.sp)
+                        }
+
                         snap.daily.take(5).forEach { day ->
                             FlowRow(
                                 itemVerticalAlignment = Alignment.CenterVertically,
