@@ -1,5 +1,8 @@
 package com.glasscanvas.app.ui.sheets
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -28,6 +31,37 @@ class SheetColors private constructor(val isDark: Boolean, val accent: Color) {
 
     /** A status color (red, green, amber...) that stays readable as text on this sheet. */
     fun tone(color: Color): Color = if (isDark) color else darkenForLightSheet(color)
+
+    /** Gives Material buttons, switches, sliders and fields the accent instead of the default purple. */
+    fun toMaterialColorScheme(): ColorScheme {
+        val base = if (isDark) darkColorScheme() else lightColorScheme()
+        val panel = if (isDark) DARK_INK else LIGHT_SURFACE.compositeOver(Color.Black)
+        val tint = accent.copy(alpha = SELECTED_TINT_ALPHA).compositeOver(panel)
+        val content = ink().compositeOver(panel)
+        val onSolidAccent = listOf(DARK_INK, Color.White).maxBy { contrast(it, accent) }
+        val track = ink(alpha = 0.16f).compositeOver(panel)
+        val muted = ink(alpha = 0.75f).compositeOver(panel)
+        return base.copy(
+            primary = accent,
+            onPrimary = onSolidAccent,
+            primaryContainer = tint,
+            onPrimaryContainer = content,
+            secondary = accent,
+            onSecondary = onSolidAccent,
+            secondaryContainer = tint,
+            onSecondaryContainer = content,
+            tertiary = accent,
+            onTertiary = onSolidAccent,
+            tertiaryContainer = tint,
+            onTertiaryContainer = content,
+            surfaceTint = accent,
+            surfaceVariant = track,
+            surfaceContainerHighest = track,
+            onSurfaceVariant = muted,
+            outline = ink(alpha = 0.55f).compositeOver(panel),
+            outlineVariant = track
+        )
+    }
 
     companion object {
         const val MIN_TEXT_CONTRAST = 4.5f

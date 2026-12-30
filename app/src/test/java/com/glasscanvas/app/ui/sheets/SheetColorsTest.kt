@@ -60,4 +60,15 @@ class SheetColorsTest {
         assertEquals(Color(0xFF0A0F1A), colors.onAccent)
         assertEquals(Color(0xFFF87171), colors.tone(Color(0xFFF87171)))
     }
+
+    @Test
+    fun `material controls use the accent and stay readable on every built-in theme`() {
+        val schemes = builtInThemes.mapValues { (_, theme) -> SheetColors.of(theme) } + ("editor" to SheetColors.Dark)
+        schemes.forEach { (name, colors) ->
+            val scheme = colors.toMaterialColorScheme()
+            assertEquals(name, colors.accent, scheme.primary)
+            assertReadable("$name button", scheme.onPrimary, scheme.primary)
+            assertReadable("$name tonal button", scheme.onSecondaryContainer, scheme.secondaryContainer)
+        }
+    }
 }

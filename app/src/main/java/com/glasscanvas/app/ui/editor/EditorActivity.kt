@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +38,7 @@ import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.domain.model.BackgroundType
 import com.glasscanvas.app.domain.model.ScreenProfile
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
+import com.glasscanvas.app.ui.sheets.SheetColors
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -114,8 +114,9 @@ class EditorActivity : ComponentActivity() {
             app.displayInspector.observeFoldingFeatures(this@EditorActivity).collect { }
         }
 
+        val colorScheme = SheetColors.Dark.toMaterialColorScheme()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = colorScheme) {
                 EditorScreen(
                     app = app,
                     viewModel = viewModel,

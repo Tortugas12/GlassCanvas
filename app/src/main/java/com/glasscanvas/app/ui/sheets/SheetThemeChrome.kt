@@ -30,8 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -126,7 +124,7 @@ fun TranslucentSheetScaffold(
     val headerTextColor = if (isDark) Color.White else Color(0xFF0F172A)
     val closeTextColor = if (isDark) Color(0xCCFFFFFF) else Color(0xB30F172A)
     val cornerDp = theme.cornerRadiusDp.coerceIn(16f, 30f).dp
-    val sheetColors = SheetColors.of(theme)
+    val sheetColors = remember(theme) { SheetColors.of(theme) }
     val accentColor = sheetColors.accent
     val containerHeightDp = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
@@ -171,7 +169,7 @@ fun TranslucentSheetScaffold(
         triggerDismiss()
     }
 
-    MaterialTheme(colorScheme = if (isDark) darkColorScheme() else lightColorScheme()) {
+    MaterialTheme(colorScheme = remember(sheetColors) { sheetColors.toMaterialColorScheme() }) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
