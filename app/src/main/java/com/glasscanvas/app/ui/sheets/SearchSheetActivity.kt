@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -245,46 +246,47 @@ class SearchSheetActivity : ComponentActivity() {
                         }
                     }
 
-                    val hasAllFilesAccess = Environment.isExternalStorageManager()
-                    if (!hasAllFilesAccess && !bannerDismissed &&
+                    val showFilesAccessHint = !Environment.isExternalStorageManager() && !bannerDismissed &&
                         (selectedTab == SearchFilterTab.FILES || (selectedTab == SearchFilterTab.ALL && query.isNotBlank()))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Enable All Files Access",
-                                    color = sheetInk(),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Find APKs, zips, and project files in Downloads/Documents",
-                                    color = sheetInk(0xB3 / 255f),
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { openAllFilesAccessSettings() }) {
-                                    Text("Allow", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                IconButton(
-                                    onClick = { bannerDismissed = true },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Dismiss",
-                                        tint = sheetInk(0x99 / 255f),
-                                        modifier = Modifier.size(16.dp)
+                    val filesAccessHint: LazyListScope.() -> Unit = {
+                        item(key = "files_access") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                    .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Enable All Files Access",
+                                        color = sheetInk(),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
+                                    Text(
+                                        text = "Find APKs, zips, and project files in Downloads/Documents",
+                                        color = sheetInk(0xB3 / 255f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { openAllFilesAccessSettings() }) {
+                                        Text("Allow", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(
+                                        onClick = { bannerDismissed = true },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = sheetInk(0x99 / 255f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -298,6 +300,7 @@ class SearchSheetActivity : ComponentActivity() {
                             .heightIn(max = 360.dp)
                     ) {
                         if (query.isBlank()) {
+                            if (showFilesAccessHint) filesAccessHint()
                             if (recentQueries.isEmpty()) {
                                 item {
                                     Text(
@@ -386,6 +389,9 @@ class SearchSheetActivity : ComponentActivity() {
                                     }
                                 }
                             }
+
+                            // Below the answer, which has to fit above the keyboard on short screens.
+                            if (showFilesAccessHint) filesAccessHint()
 
                             if (selectedTab == SearchFilterTab.ALL || selectedTab == SearchFilterTab.WEB) {
                                 item(key = "web") {
