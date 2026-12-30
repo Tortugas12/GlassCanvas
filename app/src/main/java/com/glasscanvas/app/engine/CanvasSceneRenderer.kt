@@ -40,6 +40,7 @@ data class RenderSceneParams(
     val parallaxX: Float = 0f,
     val parallaxY: Float = 0f,
     val isLockScreen: Boolean = false,
+    val hideNotificationText: Boolean = false,
     var nowEpochMs: Long = System.currentTimeMillis(),
     val ripple: TouchRippleState? = null
 )
@@ -136,7 +137,8 @@ class CanvasSceneRenderer(
                 density = params.density,
                 theme = params.preset.theme,
                 telemetry = params.telemetry,
-                nowEpochMs = params.nowEpochMs
+                nowEpochMs = params.nowEpochMs,
+                hideNotificationText = params.hideNotificationText
             )
         }
         cardRenderer.pruneNodes(activeModuleIds)

@@ -1,7 +1,10 @@
 package com.glasscanvas.app.engine
 
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -190,6 +193,13 @@ class GlassWallpaperService : WallpaperService() {
             }
         }
 
+        // Unlocking does not always change visibility, so a still background needs its own redraw.
+        private val unlockReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (isVisible && !isRunningLoop) requestRender()
+            }
+        }
+
         private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var stateJob: Job? = null
         private var isVisible = false
@@ -223,6 +233,7 @@ class GlassWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
             setOffsetNotificationsEnabled(true)
+            registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
             startObservingState()
         }
 
@@ -408,6 +419,7 @@ class GlassWallpaperService : WallpaperService() {
                 app.telemetryHub.stop()
                 telemetryStarted = false
             }
+            runCatching { unregisterReceiver(unlockReceiver) }
             stateJob?.cancel()
             engineScope.cancel()
             super.onDestroy()
@@ -545,6 +557,10 @@ class GlassWallpaperService : WallpaperService() {
                         parallaxX = parallaxX,
                         parallaxY = parallaxY,
                         isLockScreen = keyguardManager?.isKeyguardLocked == true,
+                        hideNotificationText = LockScreenPrivacy.shouldHideNotificationText(
+                            keyguardManager,
+                            contentResolver
+                        ),
                         nowEpochMs = System.currentTimeMillis(),
                         ripple = ripple
                     )

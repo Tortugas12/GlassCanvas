@@ -61,7 +61,8 @@ class ModuleContentRenderer(
         density: Float,
         theme: ThemeConfig,
         telemetry: TelemetrySnapshot,
-        nowEpochMs: Long
+        nowEpochMs: Long,
+        hideNotificationText: Boolean = false
     ) {
         val override = module.styleOverride
         val primary = (override.customTextPrimaryArgb ?: theme.textPrimaryArgb).toInt()
@@ -81,7 +82,7 @@ class ModuleContentRenderer(
                 ModuleType.SYSTEM_STATS -> drawSystemStats(this, module, rect, density, theme.useDarkGlass, scale, primary, secondary, accent, telemetry)
                 ModuleType.BATTERY_CARD -> drawBatteryCard(this, module, rect, density, theme.useDarkGlass, scale, primary, secondary, accent, telemetry)
                 ModuleType.MEDIA_PLAYER -> drawMediaPlayer(this, module, rect, density, theme, scale, primary, secondary, accent, telemetry)
-                ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry)
+                ModuleType.NOTIFICATIONS -> drawNotifications(this, module, rect, density, scale, primary, secondary, accent, telemetry, hideNotificationText)
                 ModuleType.QUICK_DOCK, ModuleType.WEB_SHORTCUTS -> drawDockGrid(this, module, rect, density, scale, primary, accent, telemetry)
                 ModuleType.APP_FOLDER -> drawAppFolder(this, module, rect, density, scale, primary, secondary, accent, textAlign)
                 ModuleType.GLOBAL_SEARCH -> drawGlobalSearch(this, module, rect, density, scale, primary, secondary, accent)
@@ -535,7 +536,8 @@ class ModuleContentRenderer(
         primary: Int,
         secondary: Int,
         accent: Int,
-        telemetry: TelemetrySnapshot
+        telemetry: TelemetrySnapshot,
+        hideText: Boolean
     ) {
         val pad = 12f * density
         titlePaint.textAlign = Paint.Align.LEFT
@@ -563,7 +565,7 @@ class ModuleContentRenderer(
             titlePaint.color = primary
             titlePaint.textSize = 12f * density * scale
             canvas.drawText("${truncate(group.appLabel, 14)} (${group.count})", rect.x + pad, y + 11f * density, titlePaint)
-            if (topItem != null && rowH >= 24f * density) {
+            if (!hideText && topItem != null && rowH >= 24f * density) {
                 bodyPaint.color = secondary
                 bodyPaint.textSize = 10.5f * density * scale
                 canvas.drawText(truncate(topItem.title.ifBlank { topItem.text }, 28), rect.x + pad, y + 23f * density, bodyPaint)
