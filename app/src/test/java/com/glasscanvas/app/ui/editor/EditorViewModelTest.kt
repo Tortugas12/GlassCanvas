@@ -364,4 +364,16 @@ class EditorViewModelTest {
         )
         assertEquals(ScreenProfile.COMPACT, vm.state.value.activeProfile)
     }
+
+    @Test
+    fun `adding and copying cards stop at the limit that import accepts`() = runTest {
+        val vm = createVm(this)
+        repeat(100) { vm.addModule(ModuleType.CLOCK) }
+        assertEquals(64, vm.state.value.activeModules.size)
+        assertTrue(vm.state.value.statusBanner!!.contains("64"))
+
+        vm.duplicateSelected()
+        advanceUntilIdle()
+        assertEquals(64, vm.state.value.activeModules.size)
+    }
 }

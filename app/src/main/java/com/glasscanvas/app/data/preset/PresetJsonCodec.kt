@@ -12,7 +12,7 @@ sealed interface PresetDecodeResult {
 
 object PresetJsonCodec {
     private const val MAX_JSON_BYTES = 512 * 1024
-    private const val MAX_MODULES_PER_PROFILE = 64
+    const val MAX_MODULES_PER_PROFILE = 64
 
     /** Far deeper than the editor can build, and far shallower than what exhausts the stack. */
     private const val MAX_NESTING_DEPTH = 64

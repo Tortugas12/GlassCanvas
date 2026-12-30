@@ -3,6 +3,7 @@ package com.glasscanvas.app.ui.editor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasscanvas.app.data.preset.PresetDecodeResult
+import com.glasscanvas.app.data.preset.PresetJsonCodec
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
@@ -160,6 +161,7 @@ class EditorViewModel(
     fun addModule(type: ModuleType) {
         val current = _state.value
         val existing = current.activeModules
+        if (isLayoutFull(existing)) return
         val nextZ = (existing.maxOfOrNull { it.zIndex } ?: -1) + 1
         val bounds = defaultBoundsFor(type, existing.size)
         val newModule = ModuleInstance(
@@ -310,6 +312,7 @@ class EditorViewModel(
     fun duplicateSelected() {
         val s = _state.value
         val mod = s.selectedModule ?: return
+        if (isLayoutFull(s.activeModules)) return
         val nextZ = (s.activeModules.maxOfOrNull { it.zIndex } ?: 0) + 1
         val copy = mod.copy(
             id = idGenerator(),
@@ -522,6 +525,13 @@ class EditorViewModel(
 
     private fun persistAsync(preset: PresetConfig) {
         activeScope.launch { presetRepository.savePreset(preset) }
+    }
+
+    /** Holds the editor to the same limit as import, so every layout it saves can be shared. */
+    private fun isLayoutFull(modules: List<ModuleInstance>): Boolean {
+        if (modules.size < PresetJsonCodec.MAX_MODULES_PER_PROFILE) return false
+        setStatusBanner("A layout can hold up to ${PresetJsonCodec.MAX_MODULES_PER_PROFILE} cards. Remove one to add another.")
+        return true
     }
 
     private fun defaultBoundsFor(type: ModuleType, count: Int): ModuleBounds {
