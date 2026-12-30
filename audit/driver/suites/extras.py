@@ -9,7 +9,7 @@ def run(d):
         d.note(d.sh(f"ls -R /data/data/{PKG}/files /data/data/{PKG}/databases /data/data/{PKG}/shared_prefs"))
         d.sh("bmgr enable true"); d.note(d.sh("bmgr transport com.android.localtransport/.LocalTransport")); o = d.sh(f"bmgr backupnow {PKG}", timeout=300); d.note(o[-300:])
         if "Success" not in o: raise Blocked("backup did not run: " + o[-300:])
-        d.adb("uninstall", PKG); time.sleep(3); d.install(f"{d.apks}/app-debug.apk"); time.sleep(6)
+        d.adb("uninstall", PKG); time.sleep(3); d.install(f"{d.apks}/app-{d.build}.apk"); time.sleep(6)
         d.note(d.sh(f"bmgr restore 1 {PKG}", timeout=200)[-300:]); time.sleep(3)
         d.note("after restore: " + d.sh(f"ls -R /data/data/{PKG}/files /data/data/{PKG}/databases /data/data/{PKG}/shared_prefs"))
         names = [p["name"] for p in db(d)]; d.editor(); d.snap("editor-after"); d.sheet("Notes"); time.sleep(2); d.snap("notes-after"); note = bool(d.find("BackupNote")); d.home(); d.note(f"presets restored {names}; note restored {note}")

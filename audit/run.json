@@ -1,50 +1,18 @@
 {
- "run": 7,
- "note": "full matrix after harness fixes",
+ "run": 8,
+ "note": "confirmation runs",
  "jobs": [
   {
    "device": "phone36",
-   "suite": "editor"
+   "suite": "confirm"
   },
   {
    "device": "phone36",
-   "suite": "looks"
+   "suite": "rel_confirm"
   },
   {
    "device": "phone36",
-   "suite": "presets"
-  },
-  {
-   "device": "phone36",
-   "suite": "wallpaper"
-  },
-  {
-   "device": "phone36",
-   "suite": "sheets"
-  },
-  {
-   "device": "phone36",
-   "suite": "dock"
-  },
-  {
-   "device": "phone36",
-   "suite": "stress"
-  },
-  {
-   "device": "phone36",
-   "suite": "monkey"
-  },
-  {
-   "device": "phone36",
-   "suite": "soak"
-  },
-  {
-   "device": "phone36",
-   "suite": "ux"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_perf"
+   "suite": "rel_extras"
   },
   {
    "device": "phone36",
@@ -52,43 +20,27 @@
   },
   {
    "device": "phone36",
-   "suite": "rel_smoke"
+   "suite": "rel_perf"
+  },
+  {
+   "device": "phone36",
+   "suite": "rel_dock"
+  },
+  {
+   "device": "phone36",
+   "suite": "rel_presets"
   },
   {
    "device": "phone33",
-   "suite": "smoke"
+   "suite": "confirm"
   },
   {
-   "device": "phone37",
-   "suite": "smoke"
-  },
-  {
-   "device": "small33",
-   "suite": "smoke"
+   "device": "phone33",
+   "suite": "extras"
   },
   {
    "device": "tablet36",
    "suite": "smoke"
-  },
-  {
-   "device": "phone33",
-   "suite": "sheets"
-  },
-  {
-   "device": "phone37",
-   "suite": "sheets"
-  },
-  {
-   "device": "small33",
-   "suite": "ux"
-  },
-  {
-   "device": "tablet36",
-   "suite": "ux"
-  },
-  {
-   "device": "fold36",
-   "suite": "fold"
   },
   {
    "device": "fold36",
@@ -96,7 +48,7 @@
   },
   {
    "device": "phone36",
-   "suite": "extras"
+   "suite": "looks"
   }
  ]
 }

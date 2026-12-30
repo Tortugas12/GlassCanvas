@@ -14,7 +14,7 @@ def run(d):
     for t, sh in ST:
         with d.check("tap-" + t, "opens " + sh): d.seed(preset("st", [mod(t, .06, .3, .88, .14)])); d.home(); time.sleep(2.5); d.tap(W * .5, H * .37); time.sleep(2.5); d.snap("sheet-" + sh + "-" + t); d.expect(sh + "Sheet" in d.top(), "top=" + d.top()); d.key("KEYCODE_BACK"); time.sleep(.8)
     with d.check("edit-and-save"):
-        seed_editor(d, preset("ed", [mod("CLOCK", .1, .1, .8, .18)])); d.tap_label("Edit CLOCK"); sw = switch_for(d, "Show Seconds"); d.tap(*sw.c); time.sleep(.8); d.expect(one(d)["config"].get("showSeconds"), "not saved"); d.tap_label("Done"); d.snap("edited")
+        seed_editor(d, preset("ed", [mod("CLOCK", .1, .1, .8, .18)])); d.tap_label("Edit CLOCK"); sw = switch_for(d, "Show Seconds"); d.tap(*sw.c); time.sleep(.8); d.expect(any(m["config"].get("showSeconds") for p in ("compact", "expanded") for m in db(d)[0][p]), "not saved"); d.tap_label("Done"); d.snap("edited")
     with d.check("editor-popups"):
         for p in ("Cards", "Background", "Global Theme", "Presets", "Touch Guard"): pill(d, p); time.sleep(.6); d.snap("popup-" + p); d.key("KEYCODE_BACK"); time.sleep(.5)
     with d.check("import-export-serialisation"):

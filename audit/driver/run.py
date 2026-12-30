@@ -12,6 +12,7 @@ for c in ("settings put global window_animation_scale 1", "settings put global h
     d.sh(c)
 d.adb("logcat", "-G", "8M")
 release = a.suite.startswith("rel_")
+d.build = "release" if release else "debug"
 d.install(f"{a.apks}/app-{'release' if release else 'debug'}.apk")
 d.install(f"{a.apks}/helper.apk")
 d.sh(f"pm grant {HELPER} android.permission.POST_NOTIFICATIONS")

@@ -67,8 +67,7 @@ def run(d):
             d.note(" ".join(re.findall(r"Skipped \d+ frames.*", d.adb("logcat", "-d", "-s", "Choreographer")))[:300]); d.note(str(d.mem()))
     with d.check("photo-picker", "photo chosen through the picker survives a restart"):
         d.sh(f"pm revoke {PKG} android.permission.READ_MEDIA_IMAGES"); seed_editor(d, preset("pp", [mod("CLOCK", .06, .3, .88, .13)])); pill(d, "Background"); 
-        for n in d.dump():
-            if re.search(r"(?i)photo|custom image|gallery", n.text): d.tap(*n.c); break
+        d.tap_label("Custom Photo", scroll=True)
         time.sleep(1); d.snap("bg-photo-choice"); d.tap_label("Pick Wallpaper Photo", scroll=True); time.sleep(4); d.snap("picker"); ph = [n for n in d.dump() if re.search(r"(?i)^photo taken|^media|\.jpg", n.desc)]
         if not ph: raise Blocked("no photo node in system picker: " + str(d.labels()))
         d.tap(*ph[0].c); time.sleep(3); b = db(d)[0]["background"]; d.note(str(b.get("imageUri"))); d.expect(b.get("imageUri"), "no uri saved"); d.key("KEYCODE_BACK"); d.snap("photo-applied"); v = variance(d.last)
