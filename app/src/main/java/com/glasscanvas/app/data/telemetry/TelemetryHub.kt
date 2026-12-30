@@ -51,6 +51,8 @@ class TelemetryHub(
 
     private var activeClients = 0
     private var startupJob: Job? = null
+    @Volatile
+    private var mediaJob: Job? = null
     private var collectJob: Job? = null
     private var weatherSyncJob: Job? = null
 
@@ -63,8 +65,13 @@ class TelemetryHub(
         startupJob = appScope.launch(Dispatchers.IO) {
             runCatching { displayInspector.inspectCurrentDisplay() }
             runCatching { systemStatsProvider.start(appScope) }
-            runCatching { mediaSessionController.start() }
             runCatching { systemToggleStateTracker?.start() }
+        }
+
+        // Media state is confined to the main thread, where its callbacks are delivered.
+        mediaJob?.cancel()
+        mediaJob = appScope.launch(Dispatchers.Main) {
+            NotificationStore.isConnectedFlow.collect { mediaSessionController.restart() }
         }
 
         val toggleFlow: StateFlow<SystemToggleStateSnapshot> =
@@ -137,14 +144,18 @@ class TelemetryHub(
 
         startupJob?.cancel()
         startupJob = null
+        mediaJob?.cancel()
+        mediaJob = null
         collectJob?.cancel()
         collectJob = null
         weatherSyncJob?.cancel()
         weatherSyncJob = null
         appScope.launch(Dispatchers.IO) {
             runCatching { systemStatsProvider.stop() }
-            runCatching { mediaSessionController.stop() }
             runCatching { systemToggleStateTracker?.stop() }
+        }
+        appScope.launch(Dispatchers.Main) {
+            if (mediaJob == null) mediaSessionController.stop()
         }
     }
 

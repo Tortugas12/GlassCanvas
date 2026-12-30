@@ -7,7 +7,10 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.graphics.scale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -18,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private const val TAG = "MediaSession"
 
 data class MediaPlaybackSnapshot(
     val hasActiveSession: Boolean = false,
@@ -145,7 +150,9 @@ private class AndroidMediaControllerHandle(
             }
         }
         callback = cb
-        runCatching { controller.registerCallback(cb) }
+        // An explicit handler: callers may be on threads that have no Looper.
+        runCatching { controller.registerCallback(cb, Handler(Looper.getMainLooper())) }
+            .onFailure { Log.w(TAG, "Could not observe the media controller", it) }
     }
 
     override fun unregisterCallback() {
@@ -168,9 +175,15 @@ private class AndroidMediaSessionBackend(context: Context) : MediaSessionBackend
             val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
                 onSessionsChanged(controllers.orEmpty().map(::AndroidMediaControllerHandle))
             }
-            manager.addOnActiveSessionsChangedListener(listener, listenerComponent)
+            manager.addOnActiveSessionsChangedListener(
+                listener,
+                listenerComponent,
+                Handler(Looper.getMainLooper())
+            )
             activeListener = listener
             true
+        }.onFailure {
+            Log.w(TAG, "Could not observe media sessions; notification access may be off", it)
         }.getOrDefault(false)
     }
 
@@ -242,6 +255,12 @@ class MediaSessionController internal constructor(
         }
         detachController(resetState = false)
         activeControllers = emptyList()
+    }
+
+    /** Observing needs notification access, so start over whenever that access (re)connects. */
+    fun restart() {
+        stop()
+        start()
     }
 
     fun refreshActiveSession() {
