@@ -200,8 +200,8 @@ private fun EditorScreen(
     }
 
     LaunchedEffect(state.statusBanner, state.deletedPreset) {
-        if (state.statusBanner != null) {
-            delay(if (state.deletedPreset != null) 8_000L else 3_200L)
+        state.statusBanner?.let { banner ->
+            delay(bannerDurationMs(banner, hasUndo = state.deletedPreset != null))
             viewModel.setStatusBanner(null)
         }
     }
@@ -345,4 +345,11 @@ private fun EditorScreen(
             }
         }
     }
+}
+
+/** Long enough to read the message, or to decide on an Undo. */
+internal fun bannerDurationMs(banner: String, hasUndo: Boolean): Long = when {
+    hasUndo -> 8_000L
+    banner.length > 40 -> 6_500L
+    else -> 3_200L
 }

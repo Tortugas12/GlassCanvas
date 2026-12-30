@@ -519,4 +519,12 @@ class EditorViewModelTest {
         assertTrue(vm.state.value.statusBanner!!.contains("storage"))
         assertEquals(1, dao.getAll().size)
     }
+
+    @Test
+    fun `messages that ask for action stay up longer`() {
+        assertEquals(3_200L, bannerDurationMs("Restored One UI Glass", hasUndo = false))
+        assertEquals(6_500L, bannerDurationMs(EditorViewModel.SAVE_FAILED, hasUndo = false))
+        assertEquals(6_500L, bannerDurationMs(EditorViewModel.STORAGE_FAILED, hasUndo = false))
+        assertEquals(8_000L, bannerDurationMs("Deleted Copy", hasUndo = true))
+    }
 }
