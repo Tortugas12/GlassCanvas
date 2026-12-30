@@ -1,58 +1,74 @@
 {
- "run": 16,
- "note": "startup freeze before and after F8 to F20",
+ "run": 17,
+ "note": "startup freeze on the first launch after boot, before and after F8 to F20",
  "jobs": [
   {
    "device": "phone36",
-   "suite": "abstart@0"
+   "suite": "abboot@0"
   },
   {
    "device": "phone36",
-   "suite": "abstart@1"
+   "suite": "abboot@1"
   },
   {
    "device": "phone36",
-   "suite": "abstart@2"
+   "suite": "abboot@2"
   },
   {
    "device": "phone36",
-   "suite": "abstart@3"
+   "suite": "abboot@3"
   },
   {
    "device": "phone36",
-   "suite": "abstart@4"
+   "suite": "abboot@4"
   },
   {
    "device": "phone36",
-   "suite": "abstart@5"
+   "suite": "abboot@5"
   },
   {
    "device": "phone36",
-   "suite": "abstart@6"
+   "suite": "abboot@6"
   },
   {
    "device": "phone36",
-   "suite": "abstart@7"
+   "suite": "abboot@7"
   },
   {
    "device": "phone36",
-   "suite": "abstart@8"
+   "suite": "abboot@8"
   },
   {
    "device": "phone36",
-   "suite": "abstart@9"
+   "suite": "abboot@9"
   },
   {
    "device": "phone36",
-   "suite": "abstart@10"
+   "suite": "abboot@10"
   },
   {
    "device": "phone36",
-   "suite": "abstart@11"
+   "suite": "abboot@11"
   },
   {
-   "device": "small33",
-   "suite": "fixp2"
+   "device": "phone36",
+   "suite": "abboot@12"
+  },
+  {
+   "device": "phone36",
+   "suite": "abboot@13"
+  },
+  {
+   "device": "phone36",
+   "suite": "abboot@14"
+  },
+  {
+   "device": "phone36",
+   "suite": "abboot@15"
+  },
+  {
+   "device": "phone36",
+   "suite": "extras"
   }
  ],
  "compare_with": "350aebb607b7af0e7616002e2d53206f2142bcf2"
