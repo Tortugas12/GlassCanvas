@@ -90,7 +90,7 @@ class BatterySheetActivity : ComponentActivity() {
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val samples by app.batteryHistoryStore.samplesFlow.collectAsState(initial = emptyList())
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val stats = telemetry.systemStats
             val powerSaverOn = telemetry.toggleState.powerSaverEnabled
             val scope = rememberCoroutineScope()
@@ -116,8 +116,8 @@ class BatterySheetActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x20FFFFFF), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                            .background(sheetInk(0x20 / 255f), RoundedCornerShape(16.dp))
+                            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
                         Box(
@@ -125,12 +125,13 @@ class BatterySheetActivity : ComponentActivity() {
                             modifier = Modifier.size(84.dp)
                         ) {
                             val fraction = (stats.batteryPercent / 100f).coerceIn(0f, 1f)
+                            val ringTrackColor = sheetInk(0x2E / 255f)
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 val stroke = 8.dp.toPx()
                                 val inset = stroke / 2f
                                 val arcSize = Size(size.width - stroke, size.height - stroke)
                                 drawArc(
-                                    color = Color(0x2EFFFFFF),
+                                    color = ringTrackColor,
                                     startAngle = 0f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -150,7 +151,7 @@ class BatterySheetActivity : ComponentActivity() {
                             }
                             Text(
                                 text = "${stats.batteryPercent}%",
-                                color = Color.White,
+                                color = sheetInk(),
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -162,7 +163,7 @@ class BatterySheetActivity : ComponentActivity() {
                         ) {
                             Text(
                                 text = if (stats.isCharging) "Charging" else "Discharging",
-                                color = Color.White,
+                                color = sheetInk(),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -174,7 +175,7 @@ class BatterySheetActivity : ComponentActivity() {
                                     stats.batteryVoltageV,
                                     stats.batteryTempC
                                 ),
-                                color = Color(0xCCFFFFFF),
+                                color = sheetInk(0xCC / 255f),
                                 fontSize = 12.sp
                             )
                             Text(
@@ -191,8 +192,8 @@ class BatterySheetActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x1CFFFFFF), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(16.dp))
+                            .background(sheetInk(0x1C / 255f), RoundedCornerShape(16.dp))
+                            .border(1.dp, sheetInk(0x30 / 255f), RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
                         Row(
@@ -202,7 +203,7 @@ class BatterySheetActivity : ComponentActivity() {
                         ) {
                             Text(
                                 text = "24-Hour Battery History",
-                                color = Color.White,
+                                color = sheetInk(),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -218,10 +219,10 @@ class BatterySheetActivity : ComponentActivity() {
                                 else -> "0%"
                             }
                             val deltaColor = when {
-                                delta == null -> Color(0x99FFFFFF)
-                                delta > 0 -> Color(0xFF4ADE80)
-                                delta < 0 -> Color(0xFFFBBF24)
-                                else -> Color(0x99FFFFFF)
+                                delta == null -> sheetInk(0x99 / 255f)
+                                delta > 0 -> sheetTone(Color(0xFF4ADE80))
+                                delta < 0 -> sheetTone(Color(0xFFFBBF24))
+                                else -> sheetInk(0x99 / 255f)
                             }
                             Text(
                                 text = deltaText,
@@ -239,7 +240,7 @@ class BatterySheetActivity : ComponentActivity() {
                             ) {
                                 Text(
                                     text = "Collecting history — updates automatically",
-                                    color = Color(0x99FFFFFF),
+                                    color = sheetInk(0x99 / 255f),
                                     fontSize = 12.sp
                                 )
                             }
@@ -259,8 +260,8 @@ class BatterySheetActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x1CFFFFFF), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(16.dp))
+                            .background(sheetInk(0x1C / 255f), RoundedCornerShape(16.dp))
+                            .border(1.dp, sheetInk(0x30 / 255f), RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
                         Row(
@@ -271,13 +272,13 @@ class BatterySheetActivity : ComponentActivity() {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Power Saving Mode",
-                                    color = Color.White,
+                                    color = sheetInk(),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = if (powerSaverOn) "Power Saving: ON" else "Power Saving: OFF",
-                                    color = if (powerSaverOn) accentColor else Color(0xB3FFFFFF),
+                                    color = if (powerSaverOn) accentColor else sheetInk(0xB3 / 255f),
                                     fontSize = 12.sp
                                 )
                             }
@@ -303,8 +304,12 @@ class BatterySheetActivity : ComponentActivity() {
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (powerSaverOn) accentColor else Color(0x33FFFFFF),
-                                    contentColor = Color.White
+                                    containerColor = if (powerSaverOn) accentColor else sheetInk(0x33 / 255f),
+                                    contentColor = if (powerSaverOn && !LocalSheetColors.current.isDark) {
+                                        LocalSheetColors.current.onAccent
+                                    } else {
+                                        sheetInk()
+                                    }
                                 )
                             ) {
                                 Text(if (powerSaverOn) "Turn Off" else "Turn On", fontSize = 12.sp)
@@ -323,7 +328,7 @@ class BatterySheetActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Android Battery Usage", color = Color.White, fontSize = 12.sp)
+                            Text("Android Battery Usage", color = sheetInk(), fontSize = 12.sp)
                         }
                     }
 
@@ -340,6 +345,7 @@ private fun BatteryHistoryChart(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val guideColor = sheetInk(0x22 / 255f)
     Canvas(modifier = modifier) {
         val sorted = samples.sortedBy { it.epochMs }
         if (sorted.size < 2) return@Canvas
@@ -353,7 +359,7 @@ private fun BatteryHistoryChart(
 
         // Subtle horizontal 50% & 100% guides
         drawLine(
-            color = Color(0x22FFFFFF),
+            color = guideColor,
             start = Offset(0f, padTop + usableH * 0.5f),
             end = Offset(size.width, padTop + usableH * 0.5f),
             strokeWidth = 1.dp.toPx()

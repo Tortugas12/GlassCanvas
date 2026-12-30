@@ -127,7 +127,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
         setContent {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
             val use24Hour = module?.config?.use24HourClock ?: false
 
@@ -207,19 +207,19 @@ class ClockDetailSheetActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x22FFFFFF), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                            .background(sheetInk(0x22 / 255f), RoundedCornerShape(16.dp))
+                            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                             .padding(vertical = 16.dp, horizontal = 14.dp)
                     ) {
                         Text(
                             text = state.timeText,
-                            color = Color.White,
+                            color = sheetInk(),
                             fontSize = 36.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = state.fullDateText,
-                            color = Color(0xE6FFFFFF),
+                            color = sheetInk(0xE6 / 255f),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -292,12 +292,12 @@ class ClockDetailSheetActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x1AFFFFFF), RoundedCornerShape(14.dp))
-                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                            .background(sheetInk(0x1A / 255f), RoundedCornerShape(14.dp))
+                            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                             .padding(12.dp)
                     ) {
-                        Text(text = "Time Zone", color = Color(0xB3FFFFFF), fontSize = 12.sp)
-                        Text(text = state.timezoneLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(text = "Time Zone", color = sheetInk(0xB3 / 255f), fontSize = 12.sp)
+                        Text(text = state.timezoneLabel, color = sheetInk(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
 
                     Button(
@@ -305,7 +305,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                         colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Open Calendar App", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
+                        Text("Open Calendar App", color = LocalSheetColors.current.onAccent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -336,8 +336,8 @@ class ClockDetailSheetActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .background(sheetInk(0x1A / 255f), RoundedCornerShape(16.dp))
+                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
             Row(
@@ -346,7 +346,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 TextButton(onClick = onPrevMonth) {
-                    Text("<", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("<", color = sheetInk(), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -354,7 +354,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                 ) {
                     Text(
                         text = monthLabel,
-                        color = Color.White,
+                        color = sheetInk(),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -365,7 +365,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                     }
                 }
                 TextButton(onClick = onNextMonth) {
-                    Text(">", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(">", color = sheetInk(), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -373,7 +373,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                 weekdays.forEach { day ->
                     Text(
                         text = day,
-                        color = Color(0x99FFFFFF),
+                        color = sheetInk(0x99 / 255f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -428,7 +428,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = dayNum.toString(),
-                                            color = if (isToday) Color(0xFF0A0F1A) else Color.White,
+                                            color = if (isToday) LocalSheetColors.current.onAccent else sheetInk(),
                                             fontSize = 12.sp,
                                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
                                         )
@@ -464,19 +464,19 @@ class ClockDetailSheetActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .background(sheetInk(0x1A / 255f), RoundedCornerShape(16.dp))
+                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                 .padding(14.dp)
         ) {
             Text(
                 text = "Connect Personal Calendars",
-                color = Color.White,
+                color = sheetInk(),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "Grant read-only calendar access to show event dots on the month grid and view your daily agenda.",
-                color = Color(0xB3FFFFFF),
+                color = sheetInk(0xB3 / 255f),
                 fontSize = 12.sp
             )
             Button(
@@ -486,7 +486,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
             ) {
                 Text(
                     text = "Grant Calendar Access",
-                    color = Color(0xFF0A0F1A),
+                    color = LocalSheetColors.current.onAccent,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -509,14 +509,14 @@ class ClockDetailSheetActivity : ComponentActivity() {
                 val allSelected = selectedCalendarIds.isEmpty()
                 Text(
                     text = "All",
-                    color = if (allSelected) accentColor else Color.White,
+                    color = if (allSelected) accentColor else sheetInk(),
                     fontSize = 12.sp,
                     fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (allSelected) accentColor.copy(alpha = 0.24f) else Color(0x1AFFFFFF))
-                        .border(1.dp, if (allSelected) accentColor else Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                        .background(if (allSelected) accentColor.copy(alpha = 0.24f) else sheetInk(0x1A / 255f))
+                        .border(1.dp, if (allSelected) accentColor else sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                         .clickable { onClearFilter() }
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
@@ -529,8 +529,8 @@ class ClockDetailSheetActivity : ComponentActivity() {
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) accentColor.copy(alpha = 0.24f) else Color(0x1AFFFFFF))
-                        .border(1.dp, if (selected) accentColor else Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                        .background(if (selected) accentColor.copy(alpha = 0.24f) else sheetInk(0x1A / 255f))
+                        .border(1.dp, if (selected) accentColor else sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                         .clickable { onToggleCalendar(cal.id) }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
@@ -541,7 +541,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                     )
                     Text(
                         text = cal.displayName,
-                        color = if (selected) accentColor else Color.White,
+                        color = if (selected) accentColor else sheetInk(),
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
@@ -573,8 +573,8 @@ class ClockDetailSheetActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .background(sheetInk(0x1A / 255f), RoundedCornerShape(16.dp))
+                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
             Row(
@@ -584,7 +584,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
             ) {
                 Text(
                     text = headerLabel,
-                    color = Color.White,
+                    color = sheetInk(),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -599,7 +599,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
             if (events.isEmpty()) {
                 Text(
                     text = "No events scheduled for this day.",
-                    color = Color(0x99FFFFFF),
+                    color = sheetInk(0x99 / 255f),
                     fontSize = 12.sp
                 )
             } else {
@@ -618,7 +618,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x16FFFFFF))
+                            .background(sheetInk(0x16 / 255f))
                             .clickable { onEventClick(event) }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
@@ -635,7 +635,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                         ) {
                             Text(
                                 text = event.title,
-                                color = Color.White,
+                                color = sheetInk(),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -644,7 +644,7 @@ class ClockDetailSheetActivity : ComponentActivity() {
                             val meta = if (event.location.isNotBlank()) "$timeText • ${event.location}" else timeText
                             Text(
                                 text = meta,
-                                color = Color(0xB3FFFFFF),
+                                color = sheetInk(0xB3 / 255f),
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

@@ -124,7 +124,7 @@ class AlarmsSheetActivity : ComponentActivity() {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val notificationGroups by NotificationStore.groupsFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val module = FolderSheetResolver.resolveFolderModule(activePreset, moduleId, profileName)
             val use24Hour = module?.config?.use24HourClock ?: false
 
@@ -178,19 +178,19 @@ class AlarmsSheetActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x22FFFFFF), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                            .background(sheetInk(0x22 / 255f), RoundedCornerShape(16.dp))
+                            .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                             .padding(vertical = 14.dp, horizontal = 14.dp)
                     ) {
                         Text(
                             text = clockState.timeText,
-                            color = Color.White,
+                            color = sheetInk(),
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = clockState.fullDateText,
-                            color = Color(0xCCFFFFFF),
+                            color = sheetInk(0xCC / 255f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -257,7 +257,7 @@ class AlarmsSheetActivity : ComponentActivity() {
                         colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Open Clock App", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
+                        Text("Open Clock App", color = LocalSheetColors.current.onAccent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -277,8 +277,8 @@ class AlarmsSheetActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0x1AFFFFFF))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .background(sheetInk(0x1A / 255f))
+                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                 .clickable { onOpenAlarm() }
                 .padding(14.dp)
         ) {
@@ -289,7 +289,7 @@ class AlarmsSheetActivity : ComponentActivity() {
             ) {
                 Text(
                     text = "Next Upcoming Alarm",
-                    color = Color(0xB3FFFFFF),
+                    color = sheetInk(0xB3 / 255f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -316,25 +316,25 @@ class AlarmsSheetActivity : ComponentActivity() {
                 )
                 Text(
                     text = formatted.timeText,
-                    color = Color.White,
+                    color = sheetInk(),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "${formatted.dayLabel} • Tap to manage in Clock",
-                    color = Color(0xCCFFFFFF),
+                    color = sheetInk(0xCC / 255f),
                     fontSize = 12.sp
                 )
             } else {
                 Text(
                     text = "No upcoming alarms scheduled",
-                    color = Color.White,
+                    color = sheetInk(),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "Set a quick alarm below or tap to open your Clock app.",
-                    color = Color(0x99FFFFFF),
+                    color = sheetInk(0x99 / 255f),
                     fontSize = 12.sp
                 )
             }
@@ -351,8 +351,8 @@ class AlarmsSheetActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .background(sheetInk(0x1A / 255f), RoundedCornerShape(16.dp))
+                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
             Text(
@@ -367,13 +367,13 @@ class AlarmsSheetActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x16FFFFFF))
+                        .background(sheetInk(0x16 / 255f))
                         .clickable { onItemClick(item) }
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = item.title.ifBlank { item.appLabel },
-                        color = Color.White,
+                        color = sheetInk(),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -382,7 +382,7 @@ class AlarmsSheetActivity : ComponentActivity() {
                     if (item.text.isNotBlank()) {
                         Text(
                             text = item.text,
-                            color = Color(0xB3FFFFFF),
+                            color = sheetInk(0xB3 / 255f),
                             fontSize = 11.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -405,8 +405,8 @@ class AlarmsSheetActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                .background(sheetInk(0x1A / 255f), RoundedCornerShape(16.dp))
+                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
             Row(
@@ -416,7 +416,7 @@ class AlarmsSheetActivity : ComponentActivity() {
             ) {
                 Text(
                     text = "Quick Set Alarm",
-                    color = Color(0xB3FFFFFF),
+                    color = sheetInk(0xB3 / 255f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -448,7 +448,7 @@ class AlarmsSheetActivity : ComponentActivity() {
                     ) {
                         Text(
                             text = label,
-                            color = Color.White,
+                            color = sheetInk(),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -459,8 +459,8 @@ class AlarmsSheetActivity : ComponentActivity() {
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x1FFFFFFF))
-                        .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(12.dp))
+                        .background(sheetInk(0x1F / 255f))
+                        .border(1.dp, sheetInk(0x44 / 255f), RoundedCornerShape(12.dp))
                         .clickable { onCustomAlarm() }
                         .padding(vertical = 10.dp)
                 ) {

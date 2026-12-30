@@ -175,7 +175,7 @@ class FolderSheetActivity : ComponentActivity() {
             val telemetry by app.telemetryHub.snapshotFlow.collectAsState()
             val iconVersion by app.dockIconCache.versionFlow.collectAsState()
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val module = FolderSheetResolver.resolveFolderModule(activePreset, params.moduleId, params.profileName)
             val rootFolder = remember(module, params.dockItemId) {
                 if (!params.dockItemId.isNullOrBlank()) {
@@ -284,7 +284,7 @@ class FolderSheetActivity : ComponentActivity() {
                 } else if (items.isEmpty()) {
                     Text(
                         text = "No items yet — tap Manage to add apps, shortcuts, or utilities.",
-                        color = Color(0xB3FFFFFF),
+                        color = sheetInk(0xB3 / 255f),
                         fontSize = 14.sp,
                         modifier = Modifier.padding(vertical = 18.dp)
                     )
@@ -319,23 +319,23 @@ class FolderSheetActivity : ComponentActivity() {
                             val pillBorderColor = when {
                                 isPopup -> accentColor.copy(alpha = 0.85f)
                                 (item.itemType == DockItemType.UTILITY || item.itemType == DockItemType.QS_TILE) && !isTileActive ->
-                                    Color(0x38FFFFFF)
+                                    sheetInk(0x38 / 255f)
                                 else -> Color.Transparent
                             }
                             val glyphTint = when {
-                                isPopup -> Color.White
+                                isPopup -> sheetInk()
                                 isTileActive -> if (accentColor.luminance() > 0.62f) Color(0xFF10131A) else Color.White
                                 item.itemType == DockItemType.UTILITY || item.itemType == DockItemType.QS_TILE ->
-                                    Color(0xDCEBF0FA)
-                                else -> Color.White
+                                    if (LocalSheetColors.current.isDark) Color(0xDCEBF0FA) else sheetInk()
+                                else -> sheetInk()
                             }
 
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
-                                    .background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
-                                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                    .background(sheetInk(0x1F / 255f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                                     .clickable {
                                         if (item.itemType == DockItemType.FOLDER) {
                                             isManaging = false
@@ -412,13 +412,13 @@ class FolderSheetActivity : ComponentActivity() {
                                             Icon(
                                                 imageVector = Icons.Rounded.Folder,
                                                 contentDescription = item.label,
-                                                tint = Color.White,
+                                                tint = sheetInk(),
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         } else {
                                             Text(
                                                 text = item.label.trim().take(2).uppercase(Locale.ROOT).ifBlank { "?" },
-                                                color = Color.White,
+                                                color = sheetInk(),
                                                 fontSize = 14.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -444,7 +444,7 @@ class FolderSheetActivity : ComponentActivity() {
                                 }
                                 Text(
                                     text = item.label.ifBlank { item.packageName ?: item.url.orEmpty() },
-                                    color = Color.White,
+                                    color = sheetInk(),
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

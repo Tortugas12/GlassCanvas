@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +104,7 @@ class WeatherForecastSheetActivity : ComponentActivity() {
             val hasConfiguredCoords = module?.config?.weatherLat != null && module.config.weatherLon != null
             var showLocationPicker by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
 
             TranslucentSheetScaffold(
                 title = snap?.locationName
@@ -179,7 +178,7 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                             } else {
                                 "No city selected"
                             },
-                            color = Color(0xCCFFFFFF),
+                            color = sheetInk(0xCC / 255f),
                             fontSize = 12.sp
                         )
                         TextButton(onClick = { showLocationPicker = !showLocationPicker }) {
@@ -244,14 +243,14 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0x22FFFFFF), RoundedCornerShape(14.dp))
-                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                .background(sheetInk(0x22 / 255f), RoundedCornerShape(14.dp))
+                                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                                 .padding(14.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${snap.temperature.roundToInt()}$unit • ${snap.condition.label}",
-                                    color = Color.White,
+                                    color = sheetInk(),
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -264,7 +263,7 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                                         snap.humidityPercent,
                                         snap.windSpeed
                                     ),
-                                    color = Color(0xCCFFFFFF),
+                                    color = sheetInk(0xCC / 255f),
                                     fontSize = 12.sp
                                 )
                             }
@@ -289,11 +288,11 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0x18FFFFFF), RoundedCornerShape(12.dp))
+                                    .background(sheetInk(0x18 / 255f), RoundedCornerShape(12.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
-                                Text(text = day.dateIso, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(text = day.condition.label, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text(text = day.dateIso, color = sheetInk(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(text = day.condition.label, color = sheetInk(0xCC / 255f), fontSize = 12.sp)
                                 Text(
                                     text = WeatherForecastFormatter.formatRange(day, snap.useFahrenheit),
                                     color = accentColor,
@@ -305,7 +304,7 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                     } else if (!showLocationPicker && hasConfiguredCoords) {
                         Text(
                             text = weatherState.lastError ?: "Tap Refresh to load the 5-day Open-Meteo forecast.",
-                            color = Color(0xCCFFFFFF),
+                            color = sheetInk(0xCC / 255f),
                             fontSize = 14.sp,
                             modifier = Modifier.padding(vertical = 12.dp)
                         )

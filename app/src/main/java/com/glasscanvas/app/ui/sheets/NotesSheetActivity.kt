@@ -85,7 +85,7 @@ class NotesSheetActivity : ComponentActivity() {
             val activePreset by app.presetRepository.activePresetFlow.collectAsState(initial = null)
             val notes by app.pinnedNotesStore.notesFlow.collectAsState(initial = emptyList())
             val theme = activePreset?.theme ?: ThemeConfig()
-            val accentColor = Color(theme.accentArgb.toInt())
+            val accentColor = SheetColors.of(theme).accent
             val scope = rememberCoroutineScope()
 
             var isComposing by rememberSaveable { mutableStateOf(false) }
@@ -145,12 +145,12 @@ class NotesSheetActivity : ComponentActivity() {
                 ) {
                     if (isComposing) {
                         val fieldColors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = sheetInk(),
+                            unfocusedTextColor = sheetInk(),
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = Color(0x55FFFFFF),
+                            unfocusedBorderColor = sheetInk(0x55 / 255f),
                             focusedLabelColor = accentColor,
-                            unfocusedLabelColor = Color(0xB3FFFFFF)
+                            unfocusedLabelColor = sheetInk(0xB3 / 255f)
                         )
                         OutlinedTextField(
                             value = titleDraft,
@@ -200,14 +200,14 @@ class NotesSheetActivity : ComponentActivity() {
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Save Note", color = Color(0xFF0A0F1A), fontWeight = FontWeight.Bold)
+                            Text("Save Note", color = LocalSheetColors.current.onAccent, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     if (notes.isEmpty() && !isComposing) {
                         Text(
                             text = "No pinned notes yet — tap + Note to add a quick note or checklist.",
-                            color = Color(0xB3FFFFFF),
+                            color = sheetInk(0xB3 / 255f),
                             fontSize = 13.sp,
                             modifier = Modifier.padding(vertical = 16.dp)
                         )
@@ -218,8 +218,8 @@ class NotesSheetActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0x1EFFFFFF), RoundedCornerShape(14.dp))
-                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                .background(sheetInk(0x1E / 255f), RoundedCornerShape(14.dp))
+                                .border(1.dp, sheetInk(0x33 / 255f), RoundedCornerShape(14.dp))
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -229,7 +229,7 @@ class NotesSheetActivity : ComponentActivity() {
                             ) {
                                 Text(
                                     text = note.title,
-                                    color = Color.White,
+                                    color = sheetInk(),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
@@ -248,11 +248,11 @@ class NotesSheetActivity : ComponentActivity() {
                                 TextButton(onClick = {
                                     scope.launch { app.pinnedNotesStore.deleteNote(note.id) }
                                 }) {
-                                    Text("Delete", color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                                    Text("Delete", color = sheetTone(Color(0xFFFCA5A5)), fontSize = 12.sp)
                                 }
                             }
                             if (note.body.isNotBlank()) {
-                                Text(text = note.body, color = Color(0xD9FFFFFF), fontSize = 13.sp)
+                                Text(text = note.body, color = sheetInk(0xD9 / 255f), fontSize = 13.sp)
                             }
                             note.checklist.forEach { item ->
                                 Row(
@@ -274,13 +274,13 @@ class NotesSheetActivity : ComponentActivity() {
                                         },
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = accentColor,
-                                            uncheckedColor = Color(0x99FFFFFF),
-                                            checkmarkColor = Color(0xFF0A0F1A)
+                                            uncheckedColor = sheetInk(0x99 / 255f),
+                                            checkmarkColor = LocalSheetColors.current.onAccent
                                         )
                                     )
                                     Text(
                                         text = item.text,
-                                        color = if (item.checked) Color(0x88FFFFFF) else Color.White,
+                                        color = if (item.checked) sheetInk(0x88 / 255f) else sheetInk(),
                                         fontSize = 13.sp,
                                         textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None
                                     )

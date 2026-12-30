@@ -53,6 +53,8 @@ import com.glasscanvas.app.data.telemetry.ShizukuStatus
 import com.glasscanvas.app.domain.model.DockItem
 import com.glasscanvas.app.domain.model.DockItemType
 import com.glasscanvas.app.domain.model.UtilityAction
+import com.glasscanvas.app.ui.sheets.sheetInk
+import com.glasscanvas.app.ui.sheets.sheetTone
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -123,7 +125,7 @@ fun DockItemsEditorSection(
         if (items.isEmpty()) {
             Text(
                 text = "No items yet — add an app, shortcut, or utility below.",
-                color = Color(0x99FFFFFF),
+                color = sheetInk(0x99 / 255f),
                 fontSize = 12.sp
             )
         } else {
@@ -134,8 +136,8 @@ fun DockItemsEditorSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x18FFFFFF), RoundedCornerShape(10.dp))
-                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+                            .background(sheetInk(0x18 / 255f), RoundedCornerShape(10.dp))
+                            .border(1.dp, sheetInk(0x28 / 255f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Row(
@@ -146,14 +148,14 @@ fun DockItemsEditorSection(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.label.ifBlank { item.packageName ?: item.url.orEmpty() },
-                                    color = Color.White,
+                                    color = sheetInk(),
                                     fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = if (isFolder) "FOLDER (${item.folderItems.size})" else item.itemType.name,
-                                    color = Color(0x99FFFFFF),
+                                    color = sheetInk(0x99 / 255f),
                                     fontSize = 10.sp
                                 )
                             }
@@ -173,7 +175,7 @@ fun DockItemsEditorSection(
                                         mutable.add(index - 1, moved)
                                         onItemsChanged(mutable)
                                     }
-                                ) { Text("↑", color = if (index > 0) Color.White else Color(0x44FFFFFF)) }
+                                ) { Text("↑", color = if (index > 0) sheetInk() else sheetInk(0x44 / 255f)) }
                                 TextButton(
                                     enabled = index < items.lastIndex,
                                     onClick = {
@@ -182,13 +184,13 @@ fun DockItemsEditorSection(
                                         mutable.add(index + 1, moved)
                                         onItemsChanged(mutable)
                                     }
-                                ) { Text("↓", color = if (index < items.lastIndex) Color.White else Color(0x44FFFFFF)) }
+                                ) { Text("↓", color = if (index < items.lastIndex) sheetInk() else sheetInk(0x44 / 255f)) }
                                 TextButton(
                                     onClick = {
                                         if (expandedFolderId == item.id) expandedFolderId = null
                                         onItemsChanged(items.filterIndexed { i, _ -> i != index })
                                     }
-                                ) { Text("×", color = Color(0xFFFF8A80)) }
+                                ) { Text("×", color = sheetTone(Color(0xFFFF8A80))) }
                             }
                         }
 
@@ -254,7 +256,7 @@ fun DockItemsEditorSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
+                                .background(sheetInk(0x14 / 255f), RoundedCornerShape(8.dp))
                                 .clickable {
                                     onItemsChanged(
                                         items + DockItem(
@@ -269,7 +271,7 @@ fun DockItemsEditorSection(
                         ) {
                             Text(
                                 text = appEntry.label,
-                                color = Color.White,
+                                color = sheetInk(),
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -325,7 +327,7 @@ fun DockItemsEditorSection(
                 )
                 val popups = remember { UtilityAction.entries.filter { it.isPopupLauncher } }
                 val deviceUtils = remember { UtilityAction.entries.filter { !it.isPopupLauncher } }
-                Text("Popup Launchers", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Popup Launchers", color = sheetInk(0xCC / 255f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 UtilityChipGroup(popups) { action ->
                     onItemsChanged(
                         items + DockItem(
@@ -336,7 +338,7 @@ fun DockItemsEditorSection(
                         )
                     )
                 }
-                Text("Device Toggles", color = Color(0xCCFFFFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Device Toggles", color = sheetInk(0xCC / 255f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 UtilityChipGroup(deviceUtils) { action ->
                     onItemsChanged(
                         items + DockItem(
@@ -370,9 +372,9 @@ fun DockItemsEditorSection(
                     }
                 }
                 if (!qsLoaded) {
-                    Text("Scanning Quick Settings tiles...", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                    Text("Scanning Quick Settings tiles...", color = sheetInk(0x99 / 255f), fontSize = 12.sp)
                 } else if (filteredTiles.isEmpty()) {
-                    Text("No matching Quick Settings tiles found.", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                    Text("No matching Quick Settings tiles found.", color = sheetInk(0x99 / 255f), fontSize = 12.sp)
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -387,7 +389,7 @@ fun DockItemsEditorSection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
+                                    .background(sheetInk(0x14 / 255f), RoundedCornerShape(8.dp))
                                     .clickable {
                                         onItemsChanged(
                                             items + DockItem(
@@ -408,14 +410,14 @@ fun DockItemsEditorSection(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = tile.label,
-                                        color = Color.White,
+                                        color = sheetInk(),
                                         fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = tile.packageName,
-                                        color = Color(0x88FFFFFF),
+                                        color = sheetInk(0x88 / 255f),
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -487,27 +489,27 @@ private fun ShizukuStatusBanner(
     val (text, textColor, borderColor, bgColor) = when (status) {
         ShizukuStatus.READY -> BannerStyle(
             text = "Shizuku Ready — 1-tap toggles & QS tiles active",
-            textColor = Color(0xFF6EE7B7),
+            textColor = sheetTone(Color(0xFF6EE7B7)),
             borderColor = Color(0x5534D399),
             bgColor = Color(0x1E10B981)
         )
         ShizukuStatus.PERMISSION_NEEDED -> BannerStyle(
             text = "Tap to Grant Shizuku Permission",
-            textColor = Color(0xFFFDE68A),
+            textColor = sheetTone(Color(0xFFFDE68A)),
             borderColor = Color(0x66FBBF24),
             bgColor = Color(0x22F59E0B)
         )
         ShizukuStatus.NOT_RUNNING -> BannerStyle(
             text = "Shizuku installed — tap to open & start service",
-            textColor = Color(0xFFBAE6FD),
+            textColor = sheetTone(Color(0xFFBAE6FD)),
             borderColor = Color(0x557DD3FC),
             bgColor = Color(0x1A38BDF8)
         )
         ShizukuStatus.NOT_INSTALLED -> BannerStyle(
             text = "Optional: Install Shizuku for 1-tap toggles",
-            textColor = Color(0xCCFFFFFF),
-            borderColor = Color(0x33FFFFFF),
-            bgColor = Color(0x14FFFFFF)
+            textColor = sheetInk(0xCC / 255f),
+            borderColor = sheetInk(0x33 / 255f),
+            bgColor = sheetInk(0x14 / 255f)
         )
     }
 
@@ -579,7 +581,7 @@ private fun QsTilePreviewIcon(
         Image(
             bitmap = bmp,
             contentDescription = null,
-            colorFilter = ColorFilter.tint(Color.White),
+            colorFilter = ColorFilter.tint(sheetInk()),
             modifier = Modifier.size(20.dp)
         )
     }

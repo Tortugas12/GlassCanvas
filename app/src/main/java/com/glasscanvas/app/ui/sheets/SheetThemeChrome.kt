@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -113,13 +114,14 @@ fun TranslucentSheetScaffold(
             alpha = sheetAlpha
         )
     } else {
-        Color(0xF2F1F5F9)
+        SheetColors.LIGHT_SURFACE
     }
     val borderColor = if (isDark) Color(0x80FFFFFF) else Color(0x330F172A)
     val headerTextColor = if (isDark) Color.White else Color(0xFF0F172A)
     val closeTextColor = if (isDark) Color(0xCCFFFFFF) else Color(0xB30F172A)
     val cornerDp = theme.cornerRadiusDp.coerceIn(16f, 30f).dp
-    val accentColor = Color(theme.accentArgb.toInt())
+    val sheetColors = SheetColors.of(theme)
+    val accentColor = sheetColors.accent
     val containerHeightDp = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
@@ -237,7 +239,9 @@ fun TranslucentSheetScaffold(
                         }
                     }
                 }
-                content()
+                CompositionLocalProvider(LocalSheetColors provides sheetColors) {
+                    content()
+                }
             }
         }
     }

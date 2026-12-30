@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.data.telemetry.GeocodingCity
 import com.glasscanvas.app.data.telemetry.LocationResolver
 import com.glasscanvas.app.data.telemetry.WeatherRepository
+import com.glasscanvas.app.ui.sheets.sheetInk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -123,7 +124,7 @@ fun WeatherCityPickerSection(
         if (hasSearched && !isSearching && results.isEmpty() && query.trim().length >= 2) {
             Text(
                 text = "No matching cities",
-                color = Color(0x99FFFFFF),
+                color = sheetInk(0x99 / 255f),
                 fontSize = 12.sp
             )
         }
@@ -136,8 +137,8 @@ fun WeatherCityPickerSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x18FFFFFF), RoundedCornerShape(10.dp))
-                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+                            .background(sheetInk(0x18 / 255f), RoundedCornerShape(10.dp))
+                            .border(1.dp, sheetInk(0x28 / 255f), RoundedCornerShape(10.dp))
                             .clickable {
                                 query = city.name
                                 results = emptyList()
@@ -149,7 +150,7 @@ fun WeatherCityPickerSection(
                     ) {
                         Text(
                             text = city.displayLabel,
-                            color = Color.White,
+                            color = sheetInk(),
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -180,7 +181,7 @@ fun WeatherCityPickerSection(
             if (isLocating) {
                 CircularProgressIndicator(
                     strokeWidth = 2.dp,
-                    color = Color.White,
+                    color = sheetInk(),
                     modifier = Modifier.size(16.dp)
                 )
             } else {
@@ -191,7 +192,7 @@ fun WeatherCityPickerSection(
         locationHint?.let { hint ->
             Text(
                 text = hint,
-                color = Color(0xCCFFFFFF),
+                color = sheetInk(0xCC / 255f),
                 fontSize = 12.sp
             )
         }
