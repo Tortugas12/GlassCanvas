@@ -466,16 +466,26 @@ class WallpaperTouchGuardTest {
             useFahrenheit = false
         )
         fun delayFor(type: BackgroundType, iconKey: String, hasRipple: Boolean = false) =
-            WallpaperTouchGuard.frameDelayMs(type, hasRipple, weather(iconKey))
+            WallpaperTouchGuard.frameDelayMs(type, hasRipple, weather(iconKey), isPowerSaving = false)
 
         assertEquals(WallpaperTouchGuard.CLEAR_DAY_FRAME_DELAY_MS, delayFor(BackgroundType.WEATHER_LIVE, "sun"))
         assertEquals(
             WallpaperTouchGuard.CLEAR_DAY_FRAME_DELAY_MS,
-            WallpaperTouchGuard.frameDelayMs(BackgroundType.WEATHER_LIVE, hasRipple = false, weather = null)
+            WallpaperTouchGuard.frameDelayMs(BackgroundType.WEATHER_LIVE, false, weather = null, isPowerSaving = false)
         )
         assertEquals(0L, delayFor(BackgroundType.WEATHER_LIVE, "sun", hasRipple = true))
         assertEquals(0L, delayFor(BackgroundType.WEATHER_LIVE, "rain"))
         assertEquals(0L, delayFor(BackgroundType.WEATHER_LIVE, "moon"))
         assertEquals(0L, delayFor(BackgroundType.AURORA_SHADER, "sun"))
+    }
+
+    @Test
+    fun `battery saver slows animated backgrounds but not a tap ripple`() {
+        fun delayFor(type: BackgroundType, hasRipple: Boolean = false) =
+            WallpaperTouchGuard.frameDelayMs(type, hasRipple, weather = null, isPowerSaving = true)
+
+        assertEquals(WallpaperTouchGuard.POWER_SAVER_FRAME_DELAY_MS, delayFor(BackgroundType.AURORA_SHADER))
+        assertEquals(WallpaperTouchGuard.CLEAR_DAY_FRAME_DELAY_MS, delayFor(BackgroundType.WEATHER_LIVE))
+        assertEquals(0L, delayFor(BackgroundType.AURORA_SHADER, hasRipple = true))
     }
 }

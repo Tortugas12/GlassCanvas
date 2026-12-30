@@ -37,6 +37,9 @@ import kotlinx.coroutines.launch
 
 object WallpaperTouchGuard {
     const val CLEAR_DAY_FRAME_DELAY_MS = 250L
+
+    /** About 15 frames a second. */
+    const val POWER_SAVER_FRAME_DELAY_MS = 60L
     const val VISIBILITY_SETTLE_WINDOW_MS = 150L
     const val ZOOM_SETTLE_WINDOW_MS = 150L
     const val OFFSET_SETTLE_WINDOW_MS = 120L
@@ -148,12 +151,23 @@ object WallpaperTouchGuard {
 
     /**
      * Pause before the next frame of an animated background. A clear day only shifts its light rays
-     * faintly, so a few frames a second look the same as sixty and cost far less.
+     * faintly, so a few frames a second look the same as sixty and cost far less. Battery saver slows
+     * every background down.
      */
-    fun frameDelayMs(bgType: BackgroundType, hasRipple: Boolean, weather: WeatherSnapshot?): Long {
+    fun frameDelayMs(
+        bgType: BackgroundType,
+        hasRipple: Boolean,
+        weather: WeatherSnapshot?,
+        isPowerSaving: Boolean
+    ): Long {
+        if (hasRipple) return 0L
         val isClearDay = bgType == BackgroundType.WEATHER_LIVE &&
             AgslShaders.weatherModeFor(weather) == AgslShaders.WEATHER_MODE_CLEAR_DAY
-        return if (isClearDay && !hasRipple) CLEAR_DAY_FRAME_DELAY_MS else 0L
+        return when {
+            isClearDay -> CLEAR_DAY_FRAME_DELAY_MS
+            isPowerSaving -> POWER_SAVER_FRAME_DELAY_MS
+            else -> 0L
+        }
     }
 
     fun shouldRunContinuousLoop(
@@ -446,7 +460,8 @@ class GlassWallpaperService : WallpaperService() {
                 val delayMs = WallpaperTouchGuard.frameDelayMs(
                     bgType = currentPreset.background.type,
                     hasRipple = activeRipple != null,
-                    weather = currentTelemetry.weather.snapshot
+                    weather = currentTelemetry.weather.snapshot,
+                    isPowerSaving = currentTelemetry.toggleState.powerSaverEnabled
                 )
                 Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
             } else {
