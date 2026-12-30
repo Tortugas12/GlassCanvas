@@ -7,6 +7,7 @@ import com.glasscanvas.app.data.preset.PresetJsonCodec
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.layout.ResizeHandle
 import com.glasscanvas.app.domain.layout.SnapEngine
 import com.glasscanvas.app.domain.model.BackgroundConfig
@@ -180,6 +181,16 @@ class EditorViewModel(
         )
         commitPresetChange(current.preset.withModules(current.activeProfile, existing + newModule))
         _state.update { it.copy(selectedModuleId = newModule.id, activePopup = null) }
+    }
+
+    /** Turns the cards borrowed from the other screen into this screen's own, editable layout. */
+    fun copyLayoutFromOtherScreen() {
+        val s = _state.value
+        if (!s.showsOtherScreensLayout) return
+        val copies = ProfileFallbackProjector.resolveModules(s.preset, s.activeProfile)
+            .map { it.copy(id = idGenerator()) }
+        commitPresetChange(s.preset.withModules(s.activeProfile, copies))
+        setStatusBanner("Layout copied. Changes here won't affect your other screen.")
     }
 
     fun beginGesture() {

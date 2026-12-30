@@ -2,6 +2,7 @@ package com.glasscanvas.app.ui.editor
 
 import com.glasscanvas.app.data.telemetry.TelemetrySnapshot
 import com.glasscanvas.app.domain.layout.CanvasRect
+import com.glasscanvas.app.domain.layout.ProfileFallbackProjector
 import com.glasscanvas.app.domain.layout.SnapGuide
 import com.glasscanvas.app.domain.model.DeviceDisplayProfile
 import com.glasscanvas.app.domain.model.ModuleInstance
@@ -41,6 +42,10 @@ data class EditorUiState(
 ) {
     val activeModules: List<ModuleInstance>
         get() = preset.modulesFor(activeProfile)
+
+    /** True when the wallpaper fills this empty screen with the other screen's cards. */
+    val showsOtherScreensLayout: Boolean
+        get() = activeModules.isEmpty() && ProfileFallbackProjector.resolveModules(preset, activeProfile).isNotEmpty()
 
     val selectedModule: ModuleInstance?
         get() = selectedModuleId?.let { id -> activeModules.firstOrNull { it.id == id } }

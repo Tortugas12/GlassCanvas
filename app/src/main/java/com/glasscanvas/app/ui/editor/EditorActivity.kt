@@ -224,7 +224,8 @@ private fun EditorScreen(
             onBeginGesture = viewModel::beginGesture,
             onDragSelected = viewModel::dragSelected,
             onResizeSelected = viewModel::resizeSelected,
-            onEndGesture = viewModel::endGesture
+            onEndGesture = viewModel::endGesture,
+            onCopyLayoutHere = viewModel::copyLayoutFromOtherScreen
         )
 
         FloatingToolPill(

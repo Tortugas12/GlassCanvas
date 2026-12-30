@@ -447,4 +447,37 @@ class EditorViewModelTest {
         assertNull(vm.state.value.deletedPreset)
         coroutineContext.cancelChildren()
     }
+
+    @Test
+    fun `a borrowed layout can be copied to the empty screen and edited`() = runTest {
+        val vm = createVm(this)
+        val source = vm.state.value.activeModules
+        vm.setActiveProfile(ScreenProfile.EXPANDED)
+        vm.state.value.activeModules.forEach { vm.deleteModule(it.id) }
+        assertTrue(vm.state.value.showsOtherScreensLayout)
+
+        vm.copyLayoutFromOtherScreen()
+        val copied = vm.state.value.activeModules
+        assertEquals(source.map { it.type to it.bounds.clamped() }, copied.map { it.type to it.bounds })
+        assertTrue(source.none { s -> copied.any { it.id == s.id } })
+        assertFalse(vm.state.value.showsOtherScreensLayout)
+
+        vm.selectModule(copied.first().id)
+        vm.mutateSelectedModule { it.copy(locked = true) }
+        assertEquals(source, vm.state.value.preset.modulesFor(ScreenProfile.COMPACT))
+
+        vm.undo()
+        vm.undo()
+        assertTrue(vm.state.value.showsOtherScreensLayout)
+    }
+
+    @Test
+    fun `an empty preset offers no layout to copy`() = runTest {
+        val vm = createVm(this)
+        ScreenProfile.entries.forEach { profile ->
+            vm.setActiveProfile(profile)
+            vm.state.value.activeModules.forEach { vm.deleteModule(it.id) }
+        }
+        assertFalse(vm.state.value.showsOtherScreensLayout)
+    }
 }
