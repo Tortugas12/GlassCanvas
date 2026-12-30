@@ -1,7 +1,14 @@
 package com.glasscanvas.app.data.prefs
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,5 +44,34 @@ class PinnedNotesStoreTest {
 
         list = PinnedNotesReducer.delete(list, noteId = "n2")
         assertEquals(listOf("n1"), list.map { it.id })
+    }
+
+    private class InMemoryPreferences : DataStore<Preferences> {
+        override val data = MutableStateFlow(emptyPreferences())
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+            transform(data.value).also { data.value = it }
+    }
+
+    @Test
+    fun `draft is stored restored and cleared without touching notes`() = runTest {
+        val store = PinnedNotesStore(InMemoryPreferences()) { 1L }
+        assertNull(store.loadDraft())
+
+        val draft = NoteDraft(editingId = "n1", title = "Half", body = "written", checklist = "a\nb")
+        store.saveDraft(draft)
+        store.upsertNote(PinnedNote(id = "n2", title = "Kept"))
+        assertEquals(draft, store.loadDraft())
+
+        store.saveDraft(null)
+        assertNull(store.loadDraft())
+        assertEquals(listOf("n2"), store.notesFlow.first().map { it.id })
+    }
+
+    @Test
+    fun `an empty draft is not kept`() = runTest {
+        val store = PinnedNotesStore(InMemoryPreferences()) { 1L }
+        store.saveDraft(NoteDraft(title = "something"))
+        store.saveDraft(NoteDraft(title = " "))
+        assertNull(store.loadDraft())
     }
 }

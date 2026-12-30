@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,6 +32,17 @@ data class PinnedNote(
     val pinned: Boolean = true,
     val updatedAtEpochMs: Long = 0L
 )
+
+/** Text typed into the note editor that has not been saved as a note yet. */
+@Serializable
+data class NoteDraft(
+    val editingId: String? = null,
+    val title: String = "",
+    val body: String = "",
+    val checklist: String = ""
+) {
+    val isBlank: Boolean get() = title.isBlank() && body.isBlank() && checklist.isBlank()
+}
 
 object PinnedNotesReducer {
     fun upsert(notes: List<PinnedNote>, note: PinnedNote, nowEpochMs: Long): List<PinnedNote> {
@@ -99,11 +111,27 @@ class PinnedNotesStore(
         }
     }
 
+    suspend fun loadDraft(): NoteDraft? = dataStore.data.first()[KEY_DRAFT_JSON]?.let { raw ->
+        runCatching { json.decodeFromString<NoteDraft>(raw) }.getOrNull()?.takeUnless { it.isBlank }
+    }
+
+    /** Stores [draft], or clears the stored one when it is `null` or empty. */
+    suspend fun saveDraft(draft: NoteDraft?) {
+        dataStore.edit { prefs ->
+            if (draft == null || draft.isBlank) {
+                prefs.remove(KEY_DRAFT_JSON)
+            } else {
+                prefs[KEY_DRAFT_JSON] = json.encodeToString(draft)
+            }
+        }
+    }
+
     private fun decodeNotes(raw: String): List<PinnedNote> = runCatching {
         json.decodeFromString<List<PinnedNote>>(raw)
     }.getOrDefault(emptyList())
 
     companion object {
         private val KEY_NOTES_JSON = stringPreferencesKey("pinned_notes_json")
+        private val KEY_DRAFT_JSON = stringPreferencesKey("note_draft_json")
     }
 }

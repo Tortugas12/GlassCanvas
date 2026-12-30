@@ -23,6 +23,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.GlassCanvasApp
 import com.glasscanvas.app.data.prefs.NoteCheckItem
+import com.glasscanvas.app.data.prefs.NoteDraft
 import com.glasscanvas.app.data.prefs.PinnedNote
 import com.glasscanvas.app.domain.model.ThemeConfig
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.util.UUID
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class NotesSheetActivity : ComponentActivity() {
@@ -53,9 +57,21 @@ class NotesSheetActivity : ComponentActivity() {
         ForegroundOverlayTracker.onOverlayResumed(System.identityHashCode(this))
     }
 
+    /** What is in the editor right now, or `null` when nothing is being written. */
+    private var currentDraft: NoteDraft? = null
+    private var isDraftLoaded = false
+
     override fun onPause() {
+        // This sheet is destroyed as soon as it is left, so store the text before that happens.
+        persistDraft()
         ForegroundOverlayTracker.onOverlayPaused(System.identityHashCode(this))
         super.onPause()
+    }
+
+    private fun persistDraft() {
+        if (!isDraftLoaded) return
+        val draft = currentDraft
+        app.applicationScope.launch { app.pinnedNotesStore.saveDraft(draft) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +93,26 @@ class NotesSheetActivity : ComponentActivity() {
             var titleDraft by rememberSaveable { mutableStateOf("") }
             var bodyDraft by rememberSaveable { mutableStateOf("") }
             var checklistDraft by rememberSaveable { mutableStateOf("") }
+
+            LaunchedEffect(Unit) {
+                val stored = app.pinnedNotesStore.loadDraft()
+                if (stored != null && !isComposing) {
+                    editingId = stored.editingId
+                    titleDraft = stored.title
+                    bodyDraft = stored.body
+                    checklistDraft = stored.checklist
+                    isComposing = true
+                    currentDraft = stored
+                }
+                isDraftLoaded = true
+            }
+
+            val draft = if (isComposing) NoteDraft(editingId, titleDraft, bodyDraft, checklistDraft) else null
+            SideEffect { currentDraft = draft }
+            LaunchedEffect(draft) {
+                delay(DRAFT_SAVE_DELAY_MS)
+                persistDraft()
+            }
 
             fun resetEditor() {
                 editingId = null
@@ -158,10 +194,8 @@ class NotesSheetActivity : ComponentActivity() {
                                     body = bodyDraft.trim(),
                                     checklist = checkItems
                                 )
-                                scope.launch {
-                                    app.pinnedNotesStore.upsertNote(note)
-                                    resetEditor()
-                                }
+                                app.applicationScope.launch { app.pinnedNotesStore.upsertNote(note) }
+                                resetEditor()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                             modifier = Modifier.fillMaxWidth()
@@ -257,5 +291,9 @@ class NotesSheetActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val DRAFT_SAVE_DELAY_MS = 400L
     }
 }
