@@ -74,4 +74,32 @@ class GlobalSearchEngineTest {
         assertNull(GlobalSearchEngine.evaluateMathOrNull("(".repeat(100_000)))
         assertNull(GlobalSearchEngine.evaluateMathOrNull("1" + "-".repeat(100_000) + "1"))
     }
+
+    @Test
+    fun `evaluateMathOrNull supports powers implied multiplication and thousands separators`() {
+        val expected = mapOf(
+            "2^10" to "1024",
+            "2^3^2" to "512",
+            "-2^2" to "-4",
+            "(-2)^2" to "4",
+            "2^-1" to "0.5",
+            "3*2^2" to "12",
+            "2(3)" to "6",
+            "(1+2)(3+4)" to "21",
+            "6/2(3)" to "9",
+            "1,000+1" to "1001",
+            "1,234,567.5+0.5" to "1234568",
+            "2^100" to "1.2676506E+30",
+            "10^-9" to "1E-9"
+        )
+        expected.forEach { (query, result) ->
+            assertEquals(query, result, GlobalSearchEngine.evaluateMathOrNull(query))
+        }
+    }
+
+    @Test
+    fun `evaluateMathOrNull rejects commas out of place and powers without a real result`() {
+        listOf("1,5+1", "1000,000+1", "1,0000+1", "1,00+1", ",100+1", "1,000", "2^", "2()", "9^9^9", "(-8)^0.5", "0^-1")
+            .forEach { query -> assertNull(query, GlobalSearchEngine.evaluateMathOrNull(query)) }
+    }
 }
