@@ -206,6 +206,11 @@ private fun EditorScreen(
         }
     }
 
+    if (!state.isPresetLoaded) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+        return
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LiveCanvasSurface(
             preset = state.preset,

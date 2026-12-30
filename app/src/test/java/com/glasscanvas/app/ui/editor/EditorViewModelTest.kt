@@ -527,4 +527,32 @@ class EditorViewModelTest {
         assertEquals(6_500L, bannerDurationMs(EditorViewModel.STORAGE_FAILED, hasUndo = false))
         assertEquals(8_000L, bannerDurationMs("Deleted Copy", hasUndo = true))
     }
+
+    @Test
+    fun `the editor waits for the saved preset instead of showing the default one`() = runTest {
+        val dao = FakePresetDao()
+        val vm = EditorViewModel(PresetRepository(dao, FakePrefsStore()), backgroundScope)
+        assertFalse(vm.state.value.isPresetLoaded)
+
+        PresetRepository(dao, FakePrefsStore()).ensureSeeded()
+        vm.observeSources()
+        runCurrent()
+
+        assertTrue(vm.state.value.isPresetLoaded)
+        assertEquals(dao.getAll().first().id, vm.state.value.preset.id)
+    }
+
+    @Test
+    fun `the editor opens with the default preset when the saved one never arrives`() = runTest {
+        val unreadable = object : PresetDao by FakePresetDao() {
+            override fun observeAll(): Flow<List<PresetEntity>> = MutableStateFlow(emptyList())
+        }
+        val vm = EditorViewModel(PresetRepository(unreadable, FakePrefsStore()), backgroundScope)
+        vm.observeSources()
+        runCurrent()
+        assertFalse(vm.state.value.isPresetLoaded)
+
+        advanceTimeBy(3_001L)
+        assertTrue(vm.state.value.isPresetLoaded)
+    }
 }

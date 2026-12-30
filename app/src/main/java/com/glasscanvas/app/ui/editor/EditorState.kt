@@ -20,6 +20,8 @@ enum class ActivePopup {
 }
 
 data class EditorUiState(
+    /** False until the saved preset replaces the placeholder below, so the editor can wait for it. */
+    val isPresetLoaded: Boolean = false,
     val preset: PresetConfig = BuiltInTemplates.defaultPreset(),
     val presets: List<PresetConfig> = emptyList(),
     val activeProfile: ScreenProfile = ScreenProfile.COMPACT,

@@ -61,6 +61,11 @@ class EditorViewModel(
             presetRepository.ensureSeeded()
         }
         activeScope.launch {
+            // A failing disk may never deliver a preset; the default one is still usable then.
+            delay(PRESET_LOAD_TIMEOUT_MS)
+            _state.update { it.copy(isPresetLoaded = true) }
+        }
+        activeScope.launch {
             presetRepository.presetsFlow.collect { list ->
                 _state.update { it.copy(presets = list) }
             }
@@ -72,12 +77,15 @@ class EditorViewModel(
                     redoStack.clear()
                     _state.update {
                         it.copy(
+                            isPresetLoaded = true,
                             preset = active,
                             selectedModuleId = null,
                             canUndo = false,
                             canRedo = false
                         )
                     }
+                } else if (active != null && !_state.value.isPresetLoaded) {
+                    _state.update { it.copy(isPresetLoaded = true, preset = active) }
                 } else if (active != null && (_state.value.presets.isEmpty() || active.updatedAtEpochMs > _state.value.preset.updatedAtEpochMs)) {
                     _state.update { it.copy(preset = active) }
                 }
@@ -659,6 +667,7 @@ class EditorViewModel(
         const val MAX_UNDO_STEPS = 25
         private const val EDIT_GROUP_SETTLE_MS = 150L
         private const val SAVE_RETRY_MS = 10_000L
+        private const val PRESET_LOAD_TIMEOUT_MS = 3_000L
         internal const val SAVE_FAILED = "Couldn't save your change. Free up some storage and it will be saved."
         internal const val STORAGE_FAILED = "That didn't work. Free up some storage and try again."
     }
