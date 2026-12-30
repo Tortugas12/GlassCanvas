@@ -21,7 +21,8 @@ import com.glasscanvas.app.engine.WallpaperTouchGuard
 class LiveCanvasView(context: Context) : View(context), Choreographer.FrameCallback {
     private val renderer = CanvasSceneRenderer(
         context = context.applicationContext,
-        dockIconCache = (context.applicationContext as? GlassCanvasApp)?.dockIconCache
+        dockIconCache = (context.applicationContext as? GlassCanvasApp)?.dockIconCache,
+        onPhotoReady = ::invalidate
     )
     private var preset: PresetConfig? = null
     private var profile: ScreenProfile = ScreenProfile.COMPACT

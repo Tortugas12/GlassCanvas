@@ -196,7 +196,7 @@ class GlassWallpaperService : WallpaperService() {
 
     inner class GlassEngine : Engine(), Choreographer.FrameCallback {
         private val app: GlassCanvasApp by lazy { applicationContext as GlassCanvasApp }
-        private val renderer by lazy { CanvasSceneRenderer(applicationContext, app.dockIconCache) }
+        private val renderer by lazy { CanvasSceneRenderer(applicationContext, app.dockIconCache, onPhotoReady = ::requestRender) }
         private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
         private val touchSlopPx by lazy { ViewConfiguration.get(applicationContext).scaledTouchSlop.toFloat() }
         private val mainHandler = Handler(Looper.getMainLooper())
