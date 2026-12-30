@@ -284,8 +284,7 @@ private fun PillCompactIcon(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(34.dp)
-            .minimumInteractiveComponentSize()
+            .size(48.dp)
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
