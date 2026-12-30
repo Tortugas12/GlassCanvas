@@ -27,6 +27,20 @@ import androidx.compose.ui.unit.sp
 import com.glasscanvas.app.domain.model.ModuleInstance
 import com.glasscanvas.app.domain.model.ModuleType
 
+internal val ADDABLE_CARDS = listOf(
+    ModuleType.CLOCK to "Clock & Date",
+    ModuleType.WEATHER to "Weather (Open-Meteo)",
+    ModuleType.SYSTEM_STATS to "System Stats (Battery/RAM/Storage)",
+    ModuleType.BATTERY_CARD to "Battery Ring & Wattage",
+    ModuleType.MEDIA_PLAYER to "Media Player Controls",
+    ModuleType.NOTIFICATIONS to "Notifications Feed",
+    ModuleType.QUICK_DOCK to "Quick Dock",
+    ModuleType.APP_FOLDER to "App Folder",
+    ModuleType.WEB_SHORTCUTS to "Web Shortcuts",
+    ModuleType.CALENDAR_DATE to "Calendar Day Card",
+    ModuleType.GLOBAL_SEARCH to "Global Search Bar"
+)
+
 @Composable
 fun GlassPopupContainer(
     title: String,
@@ -70,18 +84,6 @@ fun AddModulePopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val entries = listOf(
-        ModuleType.CLOCK to "Clock & Date",
-        ModuleType.WEATHER to "Weather (Open-Meteo)",
-        ModuleType.SYSTEM_STATS to "System Stats (Battery/RAM/Storage)",
-        ModuleType.BATTERY_CARD to "Battery Ring & Wattage",
-        ModuleType.MEDIA_PLAYER to "Media Player Controls",
-        ModuleType.NOTIFICATIONS to "Notifications Feed",
-        ModuleType.QUICK_DOCK to "Quick Dock",
-        ModuleType.APP_FOLDER to "App Folder",
-        ModuleType.CALENDAR_DATE to "Calendar Day Card",
-        ModuleType.GLOBAL_SEARCH to "Global Search Bar"
-    )
     GlassPopupContainer(title = "Manage Cards", onDismiss = onDismiss, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (activeModules.isNotEmpty()) {
@@ -127,7 +129,7 @@ fun AddModulePopup(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 4.dp)
             )
-            entries.forEach { (type, label) ->
+            ADDABLE_CARDS.forEach { (type, label) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,

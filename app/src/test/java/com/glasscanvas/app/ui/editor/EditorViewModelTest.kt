@@ -376,4 +376,13 @@ class EditorViewModelTest {
         advanceUntilIdle()
         assertEquals(64, vm.state.value.activeModules.size)
     }
+
+    @Test
+    fun `every card type can be added`() = runTest {
+        assertEquals(ModuleType.entries.toSet(), ADDABLE_CARDS.map { it.first }.toSet())
+
+        val vm = createVm(this)
+        vm.addModule(ModuleType.WEB_SHORTCUTS)
+        assertEquals("Web Shortcuts", vm.state.value.selectedModule!!.config.title)
+    }
 }

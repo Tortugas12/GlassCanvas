@@ -547,6 +547,7 @@ class EditorViewModel(
 
     private fun defaultConfigFor(type: ModuleType): ModuleConfig = when (type) {
         ModuleType.APP_FOLDER -> ModuleConfig(folderName = "Favorites")
+        ModuleType.WEB_SHORTCUTS -> ModuleConfig(title = "Web Shortcuts")
         else -> ModuleConfig()
     }
 
