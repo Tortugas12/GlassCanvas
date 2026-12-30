@@ -51,7 +51,7 @@ object BuiltInTemplates {
             mod("oneui-c-weather", ModuleType.WEATHER, 0.06f, 0.26f, 0.42f, 0.16f, 1),
             mod("oneui-c-stats", ModuleType.SYSTEM_STATS, 0.52f, 0.26f, 0.42f, 0.16f, 2),
             mod("oneui-c-media", ModuleType.MEDIA_PLAYER, 0.06f, 0.44f, 0.88f, 0.14f, 3),
-            mod("oneui-c-notif", ModuleType.NOTIFICATIONS, 0.06f, 0.60f, 0.88f, 0.19f, 4),
+            mod("oneui-c-notif", ModuleType.NOTIFICATIONS, 0.06f, 0.60f, 0.88f, 0.12f, 4),
             mod("oneui-c-dock", ModuleType.QUICK_DOCK, 0.06f, 0.74f, 0.88f, 0.10f, 5, defaultDockConfig())
         ),
         expandedModules = listOf(
@@ -59,8 +59,8 @@ object BuiltInTemplates {
             mod("oneui-e-weather", ModuleType.WEATHER, 0.52f, 0.07f, 0.44f, 0.22f, 1),
             mod("oneui-e-stats", ModuleType.SYSTEM_STATS, 0.04f, 0.32f, 0.44f, 0.22f, 2),
             mod("oneui-e-media", ModuleType.MEDIA_PLAYER, 0.52f, 0.32f, 0.44f, 0.22f, 3),
-            mod("oneui-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.57f, 0.58f, 0.24f, 4),
-            mod("oneui-e-web", ModuleType.WEB_SHORTCUTS, 0.65f, 0.57f, 0.31f, 0.24f, 5, defaultWebConfig()),
+            mod("oneui-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.57f, 0.58f, 0.17f, 4),
+            mod("oneui-e-web", ModuleType.WEB_SHORTCUTS, 0.65f, 0.57f, 0.31f, 0.17f, 5, defaultWebConfig()),
             mod("oneui-e-dock", ModuleType.QUICK_DOCK, 0.14f, 0.76f, 0.72f, 0.09f, 6, defaultDockConfig())
         )
     )
@@ -90,7 +90,7 @@ object BuiltInTemplates {
             mod("aurora-c-stats", ModuleType.SYSTEM_STATS, 0.06f, 0.25f, 0.88f, 0.16f, 1),
             mod("aurora-c-weather", ModuleType.WEATHER, 0.06f, 0.43f, 0.42f, 0.16f, 2),
             mod("aurora-c-battery", ModuleType.BATTERY_CARD, 0.52f, 0.43f, 0.42f, 0.16f, 3),
-            mod("aurora-c-notif", ModuleType.NOTIFICATIONS, 0.06f, 0.61f, 0.88f, 0.20f, 4),
+            mod("aurora-c-notif", ModuleType.NOTIFICATIONS, 0.06f, 0.61f, 0.88f, 0.12f, 4),
             mod("aurora-c-dock", ModuleType.QUICK_DOCK, 0.06f, 0.75f, 0.88f, 0.09f, 5, defaultDockConfig())
         ),
         expandedModules = listOf(
@@ -99,7 +99,7 @@ object BuiltInTemplates {
             mod("aurora-e-battery", ModuleType.BATTERY_CARD, 0.70f, 0.07f, 0.26f, 0.22f, 2),
             mod("aurora-e-weather", ModuleType.WEATHER, 0.04f, 0.32f, 0.44f, 0.22f, 3),
             mod("aurora-e-media", ModuleType.MEDIA_PLAYER, 0.52f, 0.32f, 0.44f, 0.22f, 4),
-            mod("aurora-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.57f, 0.92f, 0.23f, 5),
+            mod("aurora-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.57f, 0.92f, 0.16f, 5),
             mod("aurora-e-dock", ModuleType.QUICK_DOCK, 0.16f, 0.75f, 0.68f, 0.09f, 6, defaultDockConfig())
         )
     )
@@ -161,20 +161,20 @@ object BuiltInTemplates {
             mod("bento-c-date", ModuleType.CALENDAR_DATE, 0.64f, 0.07f, 0.31f, 0.15f, 1),
             mod("bento-c-weather", ModuleType.WEATHER, 0.05f, 0.24f, 0.43f, 0.16f, 2),
             mod("bento-c-stats", ModuleType.SYSTEM_STATS, 0.52f, 0.24f, 0.43f, 0.16f, 3),
-            mod("bento-c-notif", ModuleType.NOTIFICATIONS, 0.05f, 0.42f, 0.90f, 0.20f, 4),
-            mod("bento-c-folder", ModuleType.APP_FOLDER, 0.05f, 0.64f, 0.43f, 0.16f, 5, defaultFolderConfig()),
-            mod("bento-c-web", ModuleType.WEB_SHORTCUTS, 0.52f, 0.64f, 0.43f, 0.16f, 6, defaultWebConfig()),
+            mod("bento-c-notif", ModuleType.NOTIFICATIONS, 0.05f, 0.42f, 0.90f, 0.14f, 4),
+            mod("bento-c-folder", ModuleType.APP_FOLDER, 0.05f, 0.58f, 0.43f, 0.15f, 5, defaultFolderConfig()),
+            mod("bento-c-web", ModuleType.WEB_SHORTCUTS, 0.52f, 0.58f, 0.43f, 0.15f, 6, defaultWebConfig()),
             mod("bento-c-dock", ModuleType.QUICK_DOCK, 0.05f, 0.75f, 0.90f, 0.09f, 7, defaultDockConfig())
         ),
         expandedModules = listOf(
             mod("bento-e-clock", ModuleType.CLOCK, 0.04f, 0.06f, 0.30f, 0.22f, 0),
             mod("bento-e-weather", ModuleType.WEATHER, 0.36f, 0.06f, 0.28f, 0.22f, 1),
             mod("bento-e-stats", ModuleType.SYSTEM_STATS, 0.66f, 0.06f, 0.30f, 0.22f, 2),
-            mod("bento-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.31f, 0.45f, 0.28f, 3),
+            mod("bento-e-notif", ModuleType.NOTIFICATIONS, 0.04f, 0.31f, 0.45f, 0.23f, 3),
             mod("bento-e-media", ModuleType.MEDIA_PLAYER, 0.51f, 0.31f, 0.45f, 0.16f, 4),
-            mod("bento-e-folder", ModuleType.APP_FOLDER, 0.51f, 0.50f, 0.21f, 0.28f, 5, defaultFolderConfig()),
-            mod("bento-e-web", ModuleType.WEB_SHORTCUTS, 0.75f, 0.50f, 0.21f, 0.28f, 6, defaultWebConfig()),
-            mod("bento-e-battery", ModuleType.BATTERY_CARD, 0.04f, 0.62f, 0.45f, 0.16f, 7),
+            mod("bento-e-folder", ModuleType.APP_FOLDER, 0.51f, 0.50f, 0.21f, 0.23f, 5, defaultFolderConfig()),
+            mod("bento-e-web", ModuleType.WEB_SHORTCUTS, 0.75f, 0.50f, 0.21f, 0.23f, 6, defaultWebConfig()),
+            mod("bento-e-battery", ModuleType.BATTERY_CARD, 0.04f, 0.57f, 0.45f, 0.16f, 7),
             mod("bento-e-dock", ModuleType.QUICK_DOCK, 0.14f, 0.75f, 0.72f, 0.10f, 8, defaultDockConfig())
         )
     )
