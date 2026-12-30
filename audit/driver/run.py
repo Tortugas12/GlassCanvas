@@ -7,6 +7,7 @@ for a in ("suite", "device", "apks", "out"):
 a = p.parse_args()
 d = Dev(a.out, a.device)
 d.apks = a.apks
+a.suite, _, d.variant = a.suite.partition("@")  # "suite@2" repeats a suite as a separate job
 for c in ("settings put global window_animation_scale 1", "settings put global heads_up_notifications_enabled 0", "svc power stayon true",
           "settings put system screen_off_timeout 1800000", "wm dismiss-keyguard", "settings put secure immersive_mode_confirmations confirmed"):
     d.sh(c)

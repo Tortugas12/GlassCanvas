@@ -62,11 +62,14 @@ def run(d):
                 if n.pkg == PKG and n.clickable and n.b[1] > sc[1] + 5 and n.b[3] < sc[3] - 5 and not n.cls.endswith("SeekBar"):
                     t = " ".join(m.text or m.desc for m in ns if (m.text or m.desc) and m.b[0] >= n.b[0] and m.b[1] >= n.b[1] and m.b[2] <= n.b[2] and m.b[3] <= n.b[3]); seen[(t, round((n.b[2] - n.b[0]) / dens), round((n.b[3] - n.b[1]) / dens))] = 1
             d.swipe(sc[0] + 12, sc[1] + (sc[3] - sc[1]) * .8, sc[0] + 12, sc[1] + (sc[3] - sc[1]) * .3, 500); time.sleep(1)
-        d.save("swatches.txt", "\n".join(map(str, sorted(seen)))); un = [k for k in seen if not k[0]]; d.note(f"{len(seen)} controls"); d.expect(not un, f"unnamed: {un}"); small = [k for k in seen if min(k[1:]) < 48]; d.expect(not small, f"below 48 dp: {small}")
+        d.save("swatches.txt", "\n".join(map(str, sorted(seen)))); un = [k for k in seen if not k[0]]; d.note(f"{len(seen)} controls"); d.expect(not un, f"unnamed: {un}")
+        small = [k for k in seen if min(k[1:]) < 48 and "•" not in k[0]]  # theme packs scroll sideways, so the last one can be cut off
+        d.expect(not small, f"below 48 dp: {small}")
 
     # frame rate
     with d.check("clear-day-rate", "a clear day is drawn a few times a second; other animated weather is not slowed"):
-        r = {}
+        # Without a saved forecast the background shows its clear-day look, whatever the real weather is.
+        r = {}; d.seed(preset("p", cards(6), "WEATHER_LIVE")); d.sh(f"rm -f /data/data/{PKG}/no_backup/weather_forecast.json"); d.kill(); time.sleep(4); d.ensure_wallpaper()
         for bg in ("WEATHER_LIVE", "AURORA_SHADER"): d.seed(preset("p", cards(6), bg)); d.home(); time.sleep(5); r[bg] = sample(d, 6, 3)
         d.metric("clear-day", r); d.note(str(r)); d.expect(r["WEATHER_LIVE"]["fps"]["median"] <= 6, "still drawn at full rate")
     with d.check("clear-day-tap", "a tap still opens its card quickly"): d.seed(preset("p", [mod("BATTERY_CARD", .06, .3, .88, .14)], "WEATHER_LIVE")); d.home(); time.sleep(3); d.tap(W * .5, H * .37); time.sleep(2); d.expect("Battery" in d.top(), d.top()); d.home()

@@ -36,6 +36,14 @@ jobs:
           cp app/build/outputs/apk/debug/*.apk out/apks/app-debug.apk
           cp app/build/reports/lint-results-debug.* out/baseline/ || true
           python3 audit/driver/junit_summary.py app/build/test-results/testDebugUnitTest > out/baseline/unit-tests.json
+      - name: Build the app at compare_with, if run.json names a commit
+        run: |
+          REF=$(jq -r '.compare_with // empty' audit/run.json)
+          [ -z "$REF" ] && exit 0
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "compare_with must be a full commit id"; exit 1; }
+          git fetch -q --depth 1 origin "$REF" && git worktree add -q ../base "$REF"
+          (cd ../base && chmod +x gradlew && ./gradlew assembleDebug)
+          cp ../base/app/build/outputs/apk/debug/*.apk out/apks/app-base.apk
       - name: Sign release with throwaway key, build helper app
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)

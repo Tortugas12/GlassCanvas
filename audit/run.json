@@ -1,46 +1,59 @@
 {
- "run": 15,
- "note": "second look at F8 to F20",
+ "run": 16,
+ "note": "startup freeze before and after F8 to F20",
  "jobs": [
   {
-   "device": "tablet36",
-   "suite": "fixp2"
+   "device": "phone36",
+   "suite": "abstart@0"
   },
   {
    "device": "phone36",
-   "suite": "fixp2"
+   "suite": "abstart@1"
   },
   {
    "device": "phone36",
-   "suite": "rel_fixp2"
+   "suite": "abstart@2"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@3"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@4"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@5"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@6"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@7"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@8"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@9"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@10"
+  },
+  {
+   "device": "phone36",
+   "suite": "abstart@11"
   },
   {
    "device": "small33",
    "suite": "fixp2"
-  },
-  {
-   "device": "phone36",
-   "suite": "fixdisk"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_fixdisk"
-  },
-  {
-   "device": "phone36",
-   "suite": "extras"
-  },
-  {
-   "device": "fold36",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_smoke"
-  },
-  {
-   "device": "fold36",
-   "suite": "fold"
   }
- ]
+ ],
+ "compare_with": "350aebb607b7af0e7616002e2d53206f2142bcf2"
 }
