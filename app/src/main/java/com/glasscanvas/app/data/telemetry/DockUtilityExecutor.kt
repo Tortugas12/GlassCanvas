@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
 import com.glasscanvas.app.domain.model.UtilityAction
 import com.glasscanvas.app.engine.BalLaunchHelper
 import com.glasscanvas.app.engine.GlassWallpaperService
@@ -231,8 +232,9 @@ class DockUtilityExecutor(
             }
             return true
         }
-        return launchActivity(
-            intent = Intent(Settings.ACTION_DISPLAY_SETTINGS),
+        return launchWithFallback(
+            primary = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${appContext.packageName}".toUri()),
+            fallback = Intent(Settings.ACTION_DISPLAY_SETTINGS),
             failureMessage = "Display settings unavailable"
         )
     }
