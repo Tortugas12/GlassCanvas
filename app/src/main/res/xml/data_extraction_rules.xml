@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Search history and battery history are left out on purpose: one is private, the other describes the old phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="." />
         <include domain="database" path="." />
+        <include domain="file" path="datastore/glasscanvas_pinned_notes.preferences_pb" />
+        <include domain="file" path="datastore/glasscanvas_display_prefs.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="." />
         <include domain="database" path="." />
+        <include domain="file" path="datastore/glasscanvas_pinned_notes.preferences_pb" />
+        <include domain="file" path="datastore/glasscanvas_display_prefs.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>
