@@ -47,6 +47,7 @@ import com.glasscanvas.app.domain.model.ThemeConfig
 import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import java.util.UUID
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,6 +91,7 @@ class NotesSheetActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
 
             var isComposing by rememberSaveable { mutableStateOf(false) }
+            var isSaving by remember { mutableStateOf(false) }
             var editingId by rememberSaveable { mutableStateOf<String?>(null) }
             var titleDraft by rememberSaveable { mutableStateOf("") }
             var bodyDraft by rememberSaveable { mutableStateOf("") }
@@ -204,9 +206,17 @@ class NotesSheetActivity : ComponentActivity() {
                                     body = bodyDraft.trim(),
                                     checklist = checkItems
                                 )
-                                app.applicationScope.launch { app.pinnedNotesStore.upsertNote(note) }
-                                resetEditor()
+                                isSaving = true
+                                scope.launch {
+                                    // Finish the write even if the sheet closes meanwhile.
+                                    val saved = app.applicationScope.async {
+                                        app.pinnedNotesStore.upsertNote(note)
+                                    }.await()
+                                    isSaving = false
+                                    if (saved) resetEditor() else showSaveFailed()
+                                }
                             },
+                            enabled = !isSaving,
                             colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                             modifier = Modifier.fillMaxWidth()
                         ) {

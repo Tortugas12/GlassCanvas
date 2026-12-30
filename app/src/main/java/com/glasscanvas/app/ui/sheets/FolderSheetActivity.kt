@@ -83,7 +83,6 @@ import com.glasscanvas.app.engine.ForegroundOverlayTracker
 import com.glasscanvas.app.engine.GlassWallpaperService
 import com.glasscanvas.app.ui.editor.DockItemsEditorSection
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 object FolderSheetResolver {
@@ -275,8 +274,8 @@ class FolderSheetActivity : ComponentActivity() {
                                 val updatedPreset = preset
                                     .withModules(profile, updatedList)
                                     .copy(updatedAtEpochMs = System.currentTimeMillis())
-                                scope.launch(Dispatchers.IO) {
-                                    app.presetRepository.savePreset(updatedPreset)
+                                scope.launch {
+                                    if (app.presetRepository.savePreset(updatedPreset) == null) showSaveFailed()
                                 }
                             }
                         )

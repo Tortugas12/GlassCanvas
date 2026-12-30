@@ -1,7 +1,9 @@
 package com.glasscanvas.app
 
 import android.app.Application
+import android.util.Log
 import com.glasscanvas.app.data.db.GlassCanvasDatabase
+import com.glasscanvas.app.data.isStorageFailure
 import com.glasscanvas.app.data.prefs.BatteryHistoryStore
 import com.glasscanvas.app.data.prefs.DeviceDisplayPreferences
 import com.glasscanvas.app.data.prefs.PinnedNotesStore
@@ -24,13 +26,15 @@ import com.glasscanvas.app.data.telemetry.SystemToggleStateTracker
 import com.glasscanvas.app.data.telemetry.TelemetryHub
 import com.glasscanvas.app.data.telemetry.WeatherRepository
 import com.glasscanvas.app.data.telemetry.networkAvailabilityFlow
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class GlassCanvasApp : Application() {
-    val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + storageFailureHandler)
 
     val database: GlassCanvasDatabase by lazy {
         GlassCanvasDatabase.create(this)
@@ -144,11 +148,19 @@ class GlassCanvasApp : Application() {
         super.onCreate()
         instance = this
         applicationScope.launch {
-            presetRepository.ensureSeeded()
+            while (presetRepository.ensureSeeded().isEmpty()) delay(SEED_RETRY_MS)
         }
     }
 
     companion object {
+        private const val SEED_RETRY_MS = 10_000L
+
+        /** Last resort for background work: a crash here would make Android remove the wallpaper. */
+        val storageFailureHandler = CoroutineExceptionHandler { _, throwable ->
+            if (!throwable.isStorageFailure()) throw throwable
+            Log.w("GlassCanvasApp", "Storage failed in the background", throwable)
+        }
+
         @Volatile
         private var instance: GlassCanvasApp? = null
 

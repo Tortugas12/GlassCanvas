@@ -212,7 +212,9 @@ class GlassWallpaperService : WallpaperService() {
             }
         }
 
-        private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val engineScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.Main.immediate + GlassCanvasApp.storageFailureHandler
+        )
         private var stateJob: Job? = null
         private var isVisible = false
         private var isRunningLoop = false

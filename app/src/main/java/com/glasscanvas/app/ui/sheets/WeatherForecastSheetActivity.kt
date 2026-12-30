@@ -46,7 +46,6 @@ import com.glasscanvas.app.engine.WeatherSymbolRenderer
 import com.glasscanvas.app.ui.editor.WeatherCityPickerSection
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 object WeatherForecastFormatter {
@@ -220,8 +219,8 @@ class WeatherForecastSheetActivity : ComponentActivity() {
                                     val updatedPreset = preset
                                         .withModules(profile, updatedModules)
                                         .copy(updatedAtEpochMs = System.currentTimeMillis())
-                                    scope.launch(Dispatchers.IO) {
-                                        app.presetRepository.savePreset(updatedPreset)
+                                    scope.launch {
+                                        if (app.presetRepository.savePreset(updatedPreset) == null) showSaveFailed()
                                     }
                                 }
                                 lifecycleScope.launch {

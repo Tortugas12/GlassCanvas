@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.glasscanvas.app.data.retryOnStorageFailure
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -60,7 +61,7 @@ class BatteryHistoryStore(
 
     val samplesFlow: Flow<List<BatterySample>> = dataStore.data.map { prefs ->
         prefs[KEY_SAMPLES_JSON]?.let(::decodeSamples).orEmpty()
-    }
+    }.retryOnStorageFailure()
 
     suspend fun recordSample(
         percent: Int,

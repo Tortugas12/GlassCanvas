@@ -2,10 +2,13 @@ package com.glasscanvas.app.data.prefs
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.glasscanvas.app.data.retryOnStorageFailure
+import com.glasscanvas.app.data.storageWrite
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -93,37 +96,29 @@ class PinnedNotesStore(
 
     val notesFlow: Flow<List<PinnedNote>> = dataStore.data.map { prefs ->
         prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
-    }
+    }.retryOnStorageFailure()
 
-    suspend fun upsertNote(note: PinnedNote) {
-        dataStore.edit { prefs ->
+    suspend fun upsertNote(note: PinnedNote): Boolean = write { prefs ->
             val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
             val updated = PinnedNotesReducer.upsert(current, note, clockMs())
             prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
-        }
     }
 
-    suspend fun toggleCheckItem(noteId: String, itemId: String) {
-        dataStore.edit { prefs ->
+    suspend fun toggleCheckItem(noteId: String, itemId: String): Boolean = write { prefs ->
             val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
             val updated = PinnedNotesReducer.toggleCheckItem(current, noteId, itemId, clockMs())
             prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
-        }
     }
 
-    suspend fun deleteNote(noteId: String) {
-        dataStore.edit { prefs ->
+    suspend fun deleteNote(noteId: String): Boolean = write { prefs ->
             val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
             val updated = PinnedNotesReducer.delete(current, noteId)
             prefs[KEY_NOTES_JSON] = json.encodeToString(updated)
-        }
     }
 
-    suspend fun restoreNote(note: PinnedNote, index: Int) {
-        dataStore.edit { prefs ->
+    suspend fun restoreNote(note: PinnedNote, index: Int): Boolean = write { prefs ->
             val current = prefs[KEY_NOTES_JSON]?.let(::decodeNotes).orEmpty()
             prefs[KEY_NOTES_JSON] = json.encodeToString(PinnedNotesReducer.restore(current, note, index))
-        }
     }
 
     suspend fun loadDraft(): NoteDraft? = dataStore.data.first()[KEY_DRAFT_JSON]?.let { raw ->
@@ -131,15 +126,17 @@ class PinnedNotesStore(
     }
 
     /** Stores [draft], or clears the stored one when it is `null` or empty. */
-    suspend fun saveDraft(draft: NoteDraft?) {
-        dataStore.edit { prefs ->
+    suspend fun saveDraft(draft: NoteDraft?): Boolean = write { prefs ->
             if (draft == null || draft.isBlank) {
                 prefs.remove(KEY_DRAFT_JSON)
             } else {
                 prefs[KEY_DRAFT_JSON] = json.encodeToString(draft)
             }
-        }
     }
+
+    /** Returns false when the disk is full or failing. */
+    private suspend fun write(transform: (MutablePreferences) -> Unit): Boolean =
+        storageWrite { dataStore.edit { transform(it) } }
 
     private fun decodeNotes(raw: String): List<PinnedNote> = runCatching {
         json.decodeFromString<List<PinnedNote>>(raw)

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -76,6 +77,10 @@ fun Activity.finishWithoutWindowTransition() {
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
     }
+}
+
+fun Context.showSaveFailed() {
+    Toast.makeText(this, "Couldn't save. Free up some storage and try again.", Toast.LENGTH_LONG).show()
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

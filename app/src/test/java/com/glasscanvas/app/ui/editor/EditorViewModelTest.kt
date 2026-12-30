@@ -4,12 +4,14 @@ import com.glasscanvas.app.data.db.PresetDao
 import com.glasscanvas.app.data.db.PresetEntity
 import com.glasscanvas.app.data.prefs.DisplayPreferencesStore
 import com.glasscanvas.app.data.prefs.EditorDisplayPrefsSnapshot
+import com.glasscanvas.app.data.preset.PresetJsonCodec
 import com.glasscanvas.app.data.preset.PresetRepository
 import com.glasscanvas.app.domain.layout.CanvasRect
 import com.glasscanvas.app.domain.layout.ResizeHandle
 import com.glasscanvas.app.domain.model.DisplayMetricsSnapshot
 import com.glasscanvas.app.domain.model.ModuleType
 import com.glasscanvas.app.domain.model.ScreenProfile
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -36,7 +39,9 @@ class EditorViewModelTest {
         override suspend fun getAll(): List<PresetEntity> = items.value
         override suspend fun getById(id: String): PresetEntity? = items.value.firstOrNull { it.id == id }
         var saveCount = 0
+        var isDiskFull = false
         override suspend fun upsert(entity: PresetEntity) {
+            if (isDiskFull) throw IOException("No space left on device")
             saveCount++
             items.value = items.value.filterNot { it.id == entity.id } + entity
         }
@@ -479,5 +484,39 @@ class EditorViewModelTest {
             vm.state.value.activeModules.forEach { vm.deleteModule(it.id) }
         }
         assertFalse(vm.state.value.showsOtherScreensLayout)
+    }
+
+    @Test
+    fun `an edit on a full disk stays on screen and is saved once there is room`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        dao.isDiskFull = true
+        vm.updateTheme { it.copy(cardAlpha = 0.77f) }
+        runCurrent()
+        assertEquals(EditorViewModel.SAVE_FAILED, vm.state.value.statusBanner)
+        vm.updateTheme { it.copy(cardAlpha = 0.78f) }
+        advanceTimeBy(25_000L)
+        assertEquals(0.78f, vm.state.value.preset.theme.cardAlpha, 0.001f)
+        assertTrue(dao.getAll().isEmpty())
+
+        dao.isDiskFull = false
+        advanceUntilIdle()
+        assertEquals(0.78f, dao.getAll().single().theme.cardAlpha, 0.001f)
+    }
+
+    @Test
+    fun `preset actions on a full disk report it instead of crashing`() = runTest {
+        val dao = FakePresetDao()
+        val vm = createVm(this, dao)
+        vm.updateTheme { it.copy(cardAlpha = 0.5f) }
+        advanceUntilIdle()
+        dao.isDiskFull = true
+        vm.duplicateCurrentPreset()
+        advanceUntilIdle()
+        assertEquals(EditorViewModel.STORAGE_FAILED, vm.state.value.statusBanner)
+        vm.importPresetJson(PresetJsonCodec.encode(vm.state.value.preset))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.statusBanner!!.contains("storage"))
+        assertEquals(1, dao.getAll().size)
     }
 }

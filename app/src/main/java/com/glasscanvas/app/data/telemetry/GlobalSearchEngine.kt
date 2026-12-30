@@ -10,10 +10,12 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.glasscanvas.app.data.storageWrite
 import com.glasscanvas.app.engine.BalLaunchHelper
 import java.io.File
 import java.math.BigDecimal
@@ -80,7 +82,7 @@ class GlobalSearchEngine(
     suspend fun recordQuery(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
-        appContext.searchHistoryDataStore.edit { prefs ->
+        editHistory { prefs ->
             val current = prefs[KEY_RECENT_QUERIES]?.let(::decodeQueries).orEmpty()
             val updated = (listOf(trimmed) + current.filterNot { it.equals(trimmed, ignoreCase = true) })
                 .take(MAX_RECENT_QUERIES)
@@ -89,9 +91,11 @@ class GlobalSearchEngine(
     }
 
     suspend fun clearHistory() {
-        appContext.searchHistoryDataStore.edit { prefs ->
-            prefs.remove(KEY_RECENT_QUERIES)
-        }
+        editHistory { it.remove(KEY_RECENT_QUERIES) }
+    }
+
+    private suspend fun editHistory(transform: (MutablePreferences) -> Unit) {
+        storageWrite { appContext.searchHistoryDataStore.edit { transform(it) } }
     }
 
     fun launchWebSearchOrUrl(query: String): Boolean {

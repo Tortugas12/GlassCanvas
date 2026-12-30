@@ -46,6 +46,8 @@ class EditorViewModel(
     private var editGroupSettleJob: Job? = null
     private var hasGroupUndoStep = false
     private var unsavedGroupPreset: PresetConfig? = null
+    private var unsavedPreset: PresetConfig? = null
+    private var saveRetryJob: Job? = null
     private var wasDeletedPresetActive = false
     private var preGesturePreset: PresetConfig? = null
     private var rawGestureRect: CanvasRect? = null
@@ -496,7 +498,10 @@ class EditorViewModel(
 
     fun switchPreset(presetId: String) {
         activeScope.launch {
-            presetRepository.setActivePreset(presetId)
+            if (!presetRepository.setActivePreset(presetId)) {
+                setStatusBanner(STORAGE_FAILED)
+                return@launch
+            }
             _state.update { it.copy(activePopup = null) }
         }
     }
@@ -504,9 +509,10 @@ class EditorViewModel(
     fun duplicateCurrentPreset() {
         activeScope.launch {
             val copy = presetRepository.duplicatePreset(_state.value.preset.id)
-            if (copy != null) {
-                presetRepository.setActivePreset(copy.id)
+            if (copy != null && presetRepository.setActivePreset(copy.id)) {
                 setStatusBanner("Duplicated as ${copy.name}")
+            } else {
+                setStatusBanner(STORAGE_FAILED)
             }
         }
     }
@@ -515,7 +521,10 @@ class EditorViewModel(
         activeScope.launch {
             val deleted = presetRepository.getById(presetId) ?: return@launch
             wasDeletedPresetActive = _state.value.preset.id == presetId
-            presetRepository.deletePreset(presetId)
+            if (presetRepository.deletePreset(presetId) == null) {
+                setStatusBanner(STORAGE_FAILED)
+                return@launch
+            }
             _state.update { it.copy(statusBanner = "Deleted ${deleted.name}", deletedPreset = deleted) }
         }
     }
@@ -524,8 +533,12 @@ class EditorViewModel(
         val deleted = _state.value.deletedPreset ?: return
         setStatusBanner(null)
         activeScope.launch {
-            presetRepository.restorePreset(deleted, activate = wasDeletedPresetActive)
-            setStatusBanner("Restored ${deleted.name}")
+            if (presetRepository.restorePreset(deleted, activate = wasDeletedPresetActive)) {
+                setStatusBanner("Restored ${deleted.name}")
+            } else {
+                // Keep the offer open: this is the only copy left.
+                _state.update { it.copy(statusBanner = STORAGE_FAILED, deletedPreset = deleted) }
+            }
         }
     }
 
@@ -589,7 +602,31 @@ class EditorViewModel(
     }
 
     private fun persistAsync(preset: PresetConfig) {
-        activeScope.launch { presetRepository.savePreset(preset) }
+        unsavedPreset = preset
+        activeScope.launch {
+            if (presetRepository.savePreset(preset) != null) {
+                if (unsavedPreset == preset) unsavedPreset = null
+            } else {
+                setStatusBanner(SAVE_FAILED)
+                keepTryingToSave()
+            }
+        }
+    }
+
+    /** The edit stays on screen, so save it as soon as there is room again. */
+    private fun keepTryingToSave() {
+        if (saveRetryJob?.isActive == true) return
+        saveRetryJob = activeScope.launch {
+            while (true) {
+                delay(SAVE_RETRY_MS)
+                val pending = unsavedPreset ?: return@launch
+                if (presetRepository.savePreset(pending) != null) {
+                    if (unsavedPreset == pending) unsavedPreset = null
+                    setStatusBanner("Your changes are saved.")
+                    return@launch
+                }
+            }
+        }
     }
 
     /** Holds the editor to the same limit as import, so every layout it saves can be shared. */
@@ -621,5 +658,8 @@ class EditorViewModel(
     companion object {
         const val MAX_UNDO_STEPS = 25
         private const val EDIT_GROUP_SETTLE_MS = 150L
+        private const val SAVE_RETRY_MS = 10_000L
+        internal const val SAVE_FAILED = "Couldn't save your change. Free up some storage and it will be saved."
+        internal const val STORAGE_FAILED = "That didn't work. Free up some storage and try again."
     }
 }
