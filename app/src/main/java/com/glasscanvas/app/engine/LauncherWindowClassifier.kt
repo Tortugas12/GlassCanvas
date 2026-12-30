@@ -42,6 +42,8 @@ object LauncherWindowClassifier {
     private const val MIN_LARGE_NODE_WIDTH_FRACTION = 0.25f
     private const val MIN_LARGE_NODE_HEIGHT_FRACTION = 0.20f
 
+    private val PLACEHOLDER_HOME_PACKAGES = setOf("com.android.settings", "android")
+
     private val LARGE_DRAWER_ID_TOKENS = listOf(
         "apps_view",
         "apps_content",
@@ -124,6 +126,10 @@ object LauncherWindowClassifier {
         "notification shade"
     )
 
+    /** `false` when Android reported no launcher, its chooser, or the Settings fallback home. */
+    fun isUsableHomePackage(packageName: String): Boolean =
+        packageName.isNotBlank() && packageName !in PLACEHOLDER_HOME_PACKAGES
+
     fun classify(
         homePackage: String,
         activePackage: String,
@@ -143,6 +149,14 @@ object LauncherWindowClassifier {
         }
         if (hasIme) {
             return LauncherOverlayClassification(obstructed = true, reason = "Keyboard")
+        }
+
+        // Without a known launcher, Home itself would look like a foreign app: fail open.
+        if (!isUsableHomePackage(homePackage)) {
+            return LauncherOverlayClassification(
+                obstructed = false,
+                reason = LauncherOverlayTracker.REASON_HOME_UNKNOWN
+            )
         }
 
         // 2. Any substantial non-home overlay window (Quick Panel, opened Edge Panel, Finder, another app).

@@ -199,7 +199,7 @@ class GlassLauncherGuardService : AccessibilityService() {
                 PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
             )?.activityInfo?.packageName.orEmpty()
         }.getOrDefault("")
-        if (resolved.isNotBlank()) {
+        if (LauncherWindowClassifier.isUsableHomePackage(resolved)) {
             cachedHomePackage = resolved
         }
         lastHomeResolveUptimeMs = now

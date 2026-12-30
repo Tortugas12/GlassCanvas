@@ -286,4 +286,34 @@ class LauncherWindowClassifierTest {
         assertTrue(result.obstructed)
         assertEquals("App Drawer", result.reason)
     }
+
+    private fun classifyWithHome(homePackage: String, extra: List<ObservedWindowSnapshot> = emptyList()) =
+        LauncherWindowClassifier.classify(
+            homePackage = homePackage,
+            activePackage = oneUiPkg,
+            displayWidthPx = displayW,
+            displayHeightPx = displayH,
+            windows = restingOneUiWindows + extra,
+            launcherNodes = emptyList()
+        )
+
+    @Test
+    fun `taps stay allowed when the home app is unknown or a system placeholder`() {
+        listOf("", "com.android.settings", "android").forEach { home ->
+            assertFalse(home, LauncherWindowClassifier.isUsableHomePackage(home))
+            assertFalse(home, classifyWithHome(home).obstructed)
+        }
+        assertTrue(LauncherWindowClassifier.isUsableHomePackage(oneUiPkg))
+    }
+
+    @Test
+    fun `keyboard still blocks taps when the home app is unknown`() {
+        val keyboard = ObservedWindowSnapshot(
+            packageName = "com.example.keyboard",
+            isInputMethod = true,
+            widthPx = displayW,
+            heightPx = 800
+        )
+        assertTrue(classifyWithHome("", listOf(keyboard)).obstructed)
+    }
 }
