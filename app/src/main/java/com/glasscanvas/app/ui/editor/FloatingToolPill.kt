@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -200,8 +201,9 @@ fun FloatingToolPill(
                             accent = snap.gridEnabled
                         ) { onToggleGrid() }
                         if (snap.gridEnabled) {
-                            Row(
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                             ) {
                                 GRID_STEP_OPTIONS_DP.forEach { step ->
