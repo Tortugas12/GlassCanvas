@@ -5,20 +5,21 @@
 **Devices:** GitHub-hosted emulators only (Pixel-style launcher, software-rendered graphics)
 **Evidence:** [`audit-evidence`](https://github.com/Tortugas12/GlassCanvas/tree/audit-evidence), one folder per run. Findings cite runs 6 to 9.
 
-## Update, 30 December 2026: F1 to F20 are fixed
+## Update, 30 December 2026: F1 to F32 are fixed
 
-The fixes are on this branch, not on `main`, and were checked in runs 11 to 18. Everything below describes `main` as first tested, except the lines marked "Fixed in".
+The fixes are on this branch, not on `main`, and were checked in runs 11 to 21. Everything below describes `main` as first tested, except what is marked "Fixed in" and the section on reboots.
 
 - **Also fixed (`9541f50`):** while the phone is locked with a PIN or similar, notification cards follow Android's own setting. If Android hides sensitive notifications, cards show only app names and counts. Checked on three devices (API 33 and 36) and the release build.
 - **Regressions:** none found. The smoke suite passes on all six device setups and the release build, apart from the startup freeze below and, in the first batch, one freeze of Android's own launcher on the foldable and tablet.
 - **Startup freeze:** still seen, and only on API 36, almost always on the first launch on a brand-new emulator. It appeared in 9 of the 22 API 36 test jobs since the F8 to F20 fixes, against 8 of 55 before, so the two versions were compared directly. Installed in turn on the same emulators, launch times match (about 2.55 s). Freezes: 0 of 144 fresh installs before the fixes and 1 of 144 after, then 0 of 96 for each version when the emulator was rebooted before every launch ([one of the results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-18/phone36/abboot@0/results.json)). The fixes are therefore unlikely to be the cause. App traces show the drawing thread in the emulator's graphics path. A real phone has to settle it.
 - **Typing on the tablet:** the emulator twice entered a doubled first letter ("UUndo-me") in a note title, and did not on a third try. The cause was not found.
-- **Unit tests:** 171 pass, up from 127, and lint is clean.
-- **Still open:** F21 to F32.
+- **Unit tests:** 189 pass, up from 127, and lint is clean.
+- **Reboots:** the wallpaper does not always come back cleanly on the emulators. The original app does the same, so this is not caused by the fixes. See [Unresolved: wallpaper after a reboot](#unresolved-wallpaper-after-a-reboot).
+- **Still open:** the startup freeze, the reboot problem, and the real phone checks below.
 
 ## Verdict
 
-The core is solid. The wallpaper draws correctly on every device tested, survives folding, reboots and heavy random input, does not grow in memory, and stops drawing when hidden. All 10 pop-up sheets and all 22 dock actions open something useful.
+The core is solid. The wallpaper draws correctly on every device tested, survives folding and heavy random input, does not grow in memory, and stops drawing when hidden. All 10 pop-up sheets and all 22 dock actions open something useful.
 
 It is not ready for a wide release. Several headline features fail in normal use: the media card does not notice music, Launcher Guard blocks every tap on the home screen tested, one built-in preset has unreadable pop-ups, and notes do not survive moving to a new phone. Most of these look like small fixes.
 
@@ -212,26 +213,41 @@ Crashes that need an extreme condition are ranked below P0 because few users wil
 
 ### P3
 
-| # | Finding | Suggested fix | Effort |
-|---|---|---|---|
-| F21 | City search while offline says "No matching cities" | Say there is no connection | S |
-| F22 | The 32 dp grid option is cut off when the menu is on the right | Wrap the row | S |
-| F23 | The editor briefly shows the default layout before yours loads | Wait for the saved layout | S |
-| F24 | Tapping a shortcut to a removed app does nothing | Show a message | S |
-| F25 | Calculator does not understand `2^10`, `2(3)` or `1,000+1` | Support them | S |
-| F26 | Stacked cards hide the lower card's edit button | Offset the buttons | S |
-| F27 | Copies pile up as "Copy Copy Copy" | Number them | S |
-| F28 | Battery card shows RAM, storage and thermal switches that do nothing (from code) | Remove them | S |
-| F29 | Black background with a stats card redraws twice a minute, so "0 fps idle" is not exact | Reword the claim | S |
-| F30 | No reduced animation in battery saver | Lower the frame rate | S |
-| F31 | A 108-megapixel photo stalled the editor (63 and 117 frames skipped in two runs) | Decode off the main thread | S |
-| F32 | Purple controls clash with the cyan accent | Use the accent colour | S |
+The fixes were checked on five device setups (API 33, 36 and 37, small phone, tablet) and the release build.
+
+| # | Finding | Suggested fix | Effort | Fixed in, and what was seen |
+|---|---|---|---|---|
+| F21 | City search while offline says "No matching cities" | Say there is no connection | S | `6010340`: The message says there is no connection, and search works again once online. [Offline](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/006-offline-search.jpg) |
+| F22 | The 32 dp grid option is cut off when the menu is on the right | Wrap the row | S | `655159c`: All four sizes fit at 100% and 200% text. The earlier tool menu fix (F5) had already solved it at normal size. [200% text](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/010-grid.jpg) |
+| F23 | The editor briefly shows the default layout before yours loads | Wait for the saved layout | S | `5af8d20`: Black, then your layout, in frames read by eye. [Frames](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/first-frames-0.jpg) |
+| F24 | Tapping a shortcut to a removed app does nothing | Show a message | S | `07b460c`, `8916625`: A message says the app may have been removed. Other dock messages, such as "Flashlight unavailable", were hidden by Android too and now use the same way round it. [Message](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-20/phone36/fixp3/053-removed-app.jpg) |
+| F25 | Calculator does not understand `2^10`, `2(3)` or `1,000+1` | Support them | S | `fdc8b9d`, `0934033`, `d8e72b0`: Correct on every device. On short screens the answer was first out of view, now fixed. [Small phone](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-21/small33/fixp3/054-calc.jpg) |
+| F26 | Stacked cards hide the lower card's edit button | Offset the buttons | S | `b4b276e`: Three stacked cards can each be opened. [Buttons](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/060-stacked.jpg) |
+| F27 | Copies pile up as "Copy Copy Copy" | Number them | S | `5096d14`: "Night Copy", "Night Copy 2" and so on. [Copies](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/065-copies.jpg) |
+| F28 | Battery card shows RAM, storage and thermal switches that do nothing (from code) | Remove them | S | `84df715`: The three switches are gone. [Card](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/064-battery-content.jpg) |
+| F29 | Black background with a stats card redraws twice a minute, so "0 fps idle" is not exact | Reword the claim | S | `f16d6e6`: README reworded. Nothing to run. |
+| F30 | No reduced animation in battery saver | Lower the frame rate | S | `c1e6381`: Small phone: 20 to 15 frames a second, and 75% to 51% of a core. **Shown there only:** the other emulators draw fewer than 15 anyway. [Results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-20/small33/fixp3/results.json) |
+| F31 | A 108-megapixel photo stalled the editor (63 and 117 frames skipped in two runs) | Decode off the main thread | S | `35f284d`: Opening the editor skips at most about 25 more frames with the photo than with a black background. [Results](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-20/phone36/fixp3/results.json) |
+| F32 | Purple controls clash with the cyan accent | Use the accent colour | S | `918082a`: No purple controls left in the editor or any pop-up, dark or light, read by eye. [Dark](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/086-dark-SystemStats.jpg), [light](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-19/phone36/fixp3/096-light-SystemStats.jpg) |
 
 ## Unresolved: startup freeze
 
 "GlassCanvas isn't responding" appeared at the first launch in 4 of 35 jobs in runs 7 and 8, including one release build that stayed stuck through several checks. A further 15 first launches in a row were clean.
 
 Both traces examined show the app waiting for the graphics system to finish drawing. The emulator draws on the processor and was heavily loaded, so this is probably not an app bug, but that is not proven. **Check cold starts on a real mid-range phone before release.**
+
+## Unresolved: wallpaper after a reboot
+
+Found while checking F21 to F32. The first audit rebooted too rarely to see it. The original app (`9b72bad`) and the fixed one were then rebooted in turn on the same emulators, with a tap on a card as soon as the home screen appeared.
+
+| | Original app | Fixed app |
+|---|---|---|
+| API 33: black for 90 seconds, taps ignored | 2 of 24 reboots | 0 of 24 (but 1 of 3 in the run before) |
+| API 36: "isn't responding" soon after the reboot | 11 of 12 | 10 of 12 |
+
+- **API 33:** Android itself lists the wallpaper as not visible, so it is never asked to draw ([state after a bad reboot](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-21/phone33/reboots@0/base-3-app.txt)). It is not known whether a real phone does this, or what brings it back; the test stopped after 90 seconds.
+- **API 36:** the traces read show the app waiting for Android's drawing thread, as in the startup freeze ([trace](https://github.com/Tortugas12/GlassCanvas/blob/audit-evidence/run-20/phone36/wallpaper/anr-reboot-1.txt)). In most cases the card worked again within about 35 seconds.
+- **Next step:** reboot a real phone ten times.
 
 ## Performance
 
@@ -296,7 +312,7 @@ Results on `main`, before the fixes.
 | Fold and unfold, 200 cycles | – | – | – | ⚠️ | – | – | F15 |
 | Backup and restore | ❌ | ❌ | – | – | – | – | F1 |
 | Large text, right-to-left, landscape, light theme | ⚠️ | – | – | – | ⚠️ | ⚠️ | F4, F5, F13, F14 |
-| Reboot, low memory, languages, time zone | ✅ | – | – | – | – | – | |
+| Reboot, low memory, languages, time zone | ⚠️ | ⚠️ | – | – | – | – | Reboot: unresolved |
 
 **Existing checks:** all 127 unit tests pass and lint reports no errors or warnings.
 
@@ -322,7 +338,8 @@ Results on `main`, before the fixes.
 8. Moving to a second phone, now that F1 is fixed.
 9. Auto-rotate and Do Not Disturb from the dock, granting access when asked.
 10. TalkBack in the theme editor, now that F14 is fixed.
+11. Ten reboots, checking each time that the wallpaper appears and a tap on a card opens it.
 
 ## Running this again
 
-Edit `audit/run.json` to choose suites and devices, then push. `compare_with` can name an older commit to build beside the current one, for the `abstart` and `abboot` suites. The workflow is [`emulator-audit.yml`](../.github/workflows/emulator-audit.yml) and the tests are in [`audit/driver`](driver).
+Edit `audit/run.json` to choose suites and devices, then push. `compare_with` can name an older commit to build beside the current one, for the `abstart`, `abboot` and `reboots` suites. The workflow is [`emulator-audit.yml`](../.github/workflows/emulator-audit.yml) and the tests are in [`audit/driver`](driver).
