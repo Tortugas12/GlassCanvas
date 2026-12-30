@@ -12,7 +12,7 @@ def pixels(d, box):
 def changed(a, b): return sum(1 for p, q in zip(a.getdata(), b.getdata()) if max(abs(i - j) for i, j in zip(p, q)) > 40)
 
 
-def post(d, title): d.fixture(notify=1, ntitle=title); time.sleep(2)
+def post(d, title): d.fixture(notify=1, ntitle=title); d.sh(f"am stopservice -n {HELPER}/.Fixture"); time.sleep(2)
 
 
 def unlock(d):
@@ -56,6 +56,8 @@ def run(d):
             if "showing=true" not in d.sh("dumpsys window policy") and "mDreamingLockscreen=true" not in d.sh("dumpsys window"): raise Blocked("device did not lock")
             shots.append(pixels(d, B)); unlock(d)
         return changed(*shots)
+    with d.check("notification-card-unlocked", "a new message reaches the card on the open home screen"):
+        home_with(d, L["notif"]); post(d, "AAAAAAAA"); a = pixels(d, B); d.snap("card-first"); post(d, "WWWWWWWW"); d.snap("card-second"); n = changed(a, pixels(d, B)); d.expect(n > 100, f"changed pixels: {n}")
     with d.check("system-setting-for-notification-text", "matches Android's own setting", private=True):
         try:
             home_with(d, L["notif"]); post(d, "AAAAAAAA"); a = pixels(d, B); post(d, "WWWWWWWW"); out["unlocked"] = changed(a, pixels(d, B))
@@ -64,4 +66,4 @@ def run(d):
         finally: unlock(d); d.sh("locksettings clear --old 1234"); d.sh("settings put secure lock_screen_allow_private_notifications 1"); d.sh("wm dismiss-keyguard"); d.home(); time.sleep(2)
         d.note(f"changed pixels between two messages: {out}")
         if out["no card"] >= 20: raise Blocked("something other than the card changes in that area")
-        d.expect(out["hidden"] < 20 and out["shown"] > 100 and out["unlocked"] > 100, "does not follow the setting")
+        d.expect(out["hidden"] < 20 and out["shown"] > 100 and out["unlocked"] > 100, f"does not follow the setting: {out}")

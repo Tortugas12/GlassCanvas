@@ -1,30 +1,18 @@
 {
- "run": 11,
- "note": "recheck lock setting, tablet draft, backup",
+ "run": 12,
+ "note": "lock setting on Android 13",
  "jobs": [
-  {
-   "device": "phone36",
-   "suite": "fixcards"
-  },
   {
    "device": "phone33",
    "suite": "fixcards"
   },
   {
-   "device": "phone36",
-   "suite": "rel_fixcards"
-  },
-  {
-   "device": "tablet36",
-   "suite": "fixui"
+   "device": "small33",
+   "suite": "fixcards"
   },
   {
    "device": "phone36",
-   "suite": "fixui"
-  },
-  {
-   "device": "phone36",
-   "suite": "extras"
+   "suite": "fixcards"
   }
  ]
 }
