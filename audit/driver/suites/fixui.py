@@ -24,8 +24,8 @@ def run(d):
 
     def typed(t): d.home(); d.sheet("Notes"); time.sleep(1.5); d.tap_label("+ Note"); field(d, "Title", t, False)
     def reopen(): d.home(); time.sleep(1); d.sheet("Notes"); time.sleep(2)
-    with d.check("draft-home"): typed("Draft-one"); reopen(); d.snap("draft-home"); d.expect(d.find("Draft-one"), "draft lost")
-    with d.check("draft-cancel", "Cancel really discards"): hide_ime(d); d.tap_label("Cancel"); time.sleep(1); reopen(); d.expect(not d.find("Draft-one") and d.find("+ Note"), "cancelled draft came back")
+    with d.check("draft-home"): typed("Draft-one"); t = next(x for x in d.labels() if "raft-one" in x); d.note("typed " + t); reopen(); d.snap("draft-home"); d.expect(d.find(t), "draft lost")
+    with d.check("draft-cancel", "Cancel really discards"): hide_ime(d); d.tap_label("Cancel"); time.sleep(1); reopen(); d.expect(not any("raft-one" in x for x in d.labels()) and d.find("+ Note"), "cancelled draft came back")
     with d.check("draft-outside-tap"): typed("Draft-two"); hide_ime(d); d.tap(W * .5, H * .05); time.sleep(1.5); reopen(); d.snap("draft-outside"); d.expect(d.find("Draft-two"), "draft lost")
     with d.check("draft-process-killed"): d.kill(); time.sleep(2); reopen(); d.expect(d.find("Draft-two"), "draft lost")
     with d.check("draft-save", "saving keeps the note once and clears the draft"):

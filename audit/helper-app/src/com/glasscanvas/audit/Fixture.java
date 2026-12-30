@@ -44,7 +44,7 @@ public class Fixture extends Service {
     int n = i.getIntExtra("notify", 0);
     PendingIntent pi = PendingIntent.getActivity(this, 5, new Intent(this, Main.class).putExtra("from", "notification"), PendingIntent.FLAG_IMMUTABLE);
     for (int k = 0; k < n; k++) nm.notify("n" + k, 100, new Notification.Builder(this, "a").setSmallIcon(android.R.drawable.ic_dialog_email)
-      .setContentTitle("Audit message " + k).setContentText("Body text for fake notification number " + k).setContentIntent(pi).setGroup("g" + (k % 7)).build());
+      .setContentTitle(i.hasExtra("ntitle") ? i.getStringExtra("ntitle") : "Audit message " + k).setContentText("Body text for fake notification number " + k).setContentIntent(pi).setGroup("g" + (k % 7)).build());
     if (i.getBooleanExtra("cancel", false)) for (int k = 0; k < 400; k++) nm.cancel("n" + k, 100);
     if (i.getBooleanExtra("media", false)) { meta(i.getStringExtra("title")); state(); s.setActive(true); }
     if (i.getBooleanExtra("mediastop", false)) s.setActive(false);

@@ -181,7 +181,7 @@ class Dev:
         self.adb("logcat", "-b", "all", "-c")
 
     @contextlib.contextmanager
-    def check(self, id, expect="", allow_crash=False):
+    def check(self, id, expect="", allow_crash=False, private=False):
         """Runs one check and records pass / fail / blocked with evidence. Never aborts the suite."""
         self.clear_logs()
         r = {"id": id, "expect": expect, "status": "pass", "notes": "", "shots": []}
@@ -204,7 +204,7 @@ class Dev:
                 if any("am_anr" in x for x in mine):
                     f = self.sh("ls -t /data/anr | head -1")
                     self.save(f"anr-{re.sub(r'[^A-Za-z0-9_-]+', '-', id)}.txt", self.sh(f"head -c 400000 /data/anr/{f}"))
-            if r["status"] != "pass":
+            if r["status"] != "pass" and not private:
                 r["shots"].append(self.shot(id + "-end"))
                 self.save(f"log-{re.sub(r'[^A-Za-z0-9_-]+', '-', id)}.txt", self.adb("logcat", "-d", "-v", "time")[-60000:])
         except Exception as e:

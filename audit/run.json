@@ -1,6 +1,6 @@
 {
- "run": 10,
- "note": "verify fixes F1-F7",
+ "run": 11,
+ "note": "recheck lock setting, tablet draft, backup",
  "jobs": [
   {
    "device": "phone36",
@@ -15,68 +15,16 @@
    "suite": "rel_fixcards"
   },
   {
-   "device": "phone36",
-   "suite": "fixui"
-  },
-  {
-   "device": "phone33",
-   "suite": "fixui"
-  },
-  {
-   "device": "small33",
-   "suite": "fixui"
-  },
-  {
-   "device": "fold36",
-   "suite": "fixui"
-  },
-  {
    "device": "tablet36",
    "suite": "fixui"
   },
   {
    "device": "phone36",
-   "suite": "rel_fixui"
+   "suite": "fixui"
   },
   {
    "device": "phone36",
    "suite": "extras"
-  },
-  {
-   "device": "phone33",
-   "suite": "extras"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_extras"
-  },
-  {
-   "device": "phone36",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone33",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone37",
-   "suite": "smoke"
-  },
-  {
-   "device": "fold36",
-   "suite": "smoke"
-  },
-  {
-   "device": "tablet36",
-   "suite": "smoke"
-  },
-  {
-   "device": "small33",
-   "suite": "smoke"
-  },
-  {
-   "device": "phone36",
-   "suite": "rel_smoke"
   }
  ]
 }
