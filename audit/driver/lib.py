@@ -197,7 +197,8 @@ class Dev:
             r["status"], r["notes"] = "harness-error", f"{e}\n{traceback.format_exc()[-600:]}"
         try:
             cr = [x for x in self.crashes()]
-            mine = [x for x in cr if PKG in x or "am_anr" in x]
+            # Emulator system apps crash and freeze now and then. Only this app's count.
+            mine = [x for x in cr if PKG in x]
             if mine and not allow_crash:
                 r["status"] = "fail"
                 r["notes"] += "\nCRASH/ANR: " + "\n".join(cr[:14])
