@@ -13,4 +13,4 @@ Not recorded yet. Ask the owner.
 ## Known problems and what was not tested
 - The rule guard and the release workflow do not run until they are on `main`.
 - CI passed on the commit above.
-- Releases now start only when a merge changes `VERSION` (`chore-release-on-version-change`).
+- Only merging a `release-` branch publishes a release (`chore-release-on-version-change`).
