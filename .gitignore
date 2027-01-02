@@ -20,3 +20,7 @@ keystore.properties
 *.bundle
 *-github-secrets.txt
 *_modifications_rev_*.md
+
+# Python caches and emulator audit output
+__pycache__/
+test_artifacts/
